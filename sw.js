@@ -1,7 +1,8 @@
-/* Сначала сеть, при отсутствии связи берётся сохранённая копия */
-var CACHE = "orda-lib-v1";
+/* Сначала сеть, при отсутствии связи берётся сохранённая копия оформления. Ответы сервера не сохраняются. */
+var CACHE = "orda-lib-v2";
 self.addEventListener("fetch", function (e) {
-  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  var u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.indexOf("/api/") > -1) return;
   e.respondWith(
     fetch(e.request).then(function (r) {
       if (r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }

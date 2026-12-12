@@ -1,5 +1,6 @@
 /* Содержимое страниц */
 (function () {
+  if (!window.APP) return;
   var A = window.APP, D = A.D, T = A.T, esc = A.esc, L = A.L, url = A.url, icon = A.icon, params = A.params;
   var main = document.getElementById("main");
   var page = document.body.getAttribute("data-page");
@@ -71,6 +72,14 @@
     for (var i = 1; i <= n; i++) h += '<button type="button" data-p="' + i + '"' + (i === current ? ' aria-current="page"' : "") + ">" + i + "</button>";
     if (current < n) h += '<button type="button" data-p="' + (current + 1) + '" aria-label="next">»</button>';
     return h;
+  }
+  /* Что показать вместо кнопки чтения. Сервер повторно проверяет всё это при выдаче файла */
+  function readBox(b) {
+    var S = window.SERVER;
+    if (!S.user && !S.admin) return '<a class="btn dark" href="' + url("login.html", { back: b.id }) + '">' + icon("arrow") + T.needLogin + "</a>";
+    if (!S.inCollege && !S.admin) return '<div class="note">' + T.netOutside + "</div>";
+    if (!b.hasFile) return '<div class="note">' + T.noFile + "</div>";
+    return '<a class="btn dark" id="read" target="_blank" rel="noopener" href="api/index.php?action=file&id=' + b.id + '">' + icon("book") + T.read + "</a>";
   }
   function wrapPage(html) { main.innerHTML = '<div class="page"><div class="wrap">' + html + "</div></div>"; }
 
@@ -150,34 +159,10 @@
       function row(k, v) { return "<div><dt>" + k + "</dt><dd>" + esc(v || T.noData) + "</dd></div>"; }
       wrapPage(crumbs([[T.home, url("index.html")], [T.catalog, url("catalog.html")], [cat, url("catalog.html", { category: b.category })]], b.title) +
         '<div class="book-top"><div>' + cover(b) + "</div><div><h1>" + esc(b.title) + '</h1><div class="author">' + icon("user") + esc(b.author) + "</div>" +
-        '<dl class="info">' + row(T.language, LANGS[b.lang] || b.lang) + row(T.fileSize, b.size) + row(T.views, String(b.views)) + (b.year ? row(T.year, b.year) : "") + (b.isbn ? row("ISBN", b.isbn) : "") + "</dl>" + stockBox(b) +
-        '<a class="tag" href="' + url("catalog.html", { category: b.category }) + '">' + esc(cat) + '</a><div class="read-box">' +
-        (A.logged() ? '<button type="button" class="btn dark" id="read" disabled>' + icon("book") + T.read + "</button>"
-                    : '<a class="btn dark" href="' + url("login.html", { back: b.id }) + '">' + icon("arrow") + T.needLogin + "</a>") +
-        '<div class="note" id="netNote" role="status" hidden></div><div class="note" id="noFile" hidden>' + T.noFile + "</div></div></div></div>" +
+        '<dl class="info">' + row(T.language, LANGS[b.lang] || b.lang) + row(T.fileSize, b.size) + "<div><dt>" + T.views + '</dt><dd id="views">' + b.views + "</dd></div>" + (b.year ? row(T.year, b.year) : "") + (b.isbn ? row("ISBN", b.isbn) : "") + "</dl>" + stockBox(b) +
+        '<a class="tag" href="' + url("catalog.html", { category: b.category }) + '">' + esc(cat) + '</a><div class="read-box">' + readBox(b) + "</div></div></div>" +
         '<h2 class="sub-title">' + T.similar + '</h2><div class="grid g4">' + similar.map(function (x) { return bookCard(x); }).join("") + "</div>");
-      var read = document.getElementById("read");
-      /* Кнопка «Читать» включается только в сети колледжа */
-      var netNote = document.getElementById("netNote");
-      function checkNetwork() {
-        read.disabled = true;
-        netNote.hidden = false;
-        netNote.textContent = T.netChecking;
-        function refuse(text) {
-          netNote.innerHTML = esc(text) + ' <button type="button" class="more" id="retry">' + T.netRetry + "</button>";
-          document.getElementById("retry").onclick = checkNetwork;
-        }
-        window.NETWORK.currentIP().then(function (ip) {
-          if (!window.NETWORK.allows(ip)) return refuse(T.netOutside);
-          read.disabled = false;
-          netNote.hidden = true;
-        }).catch(function () { refuse(T.netError); });
-      }
-      if (read) checkNetwork();
-      if (read) read.onclick = function () {
-        if (b.file) window.open(b.file, "_blank", "noopener");
-        else document.getElementById("noFile").hidden = false;
-      };
+      window.API.post("view", { id: b.id }).then(function (r) { document.getElementById("views").textContent = r.views; }).catch(function () {});
     },
 
     news: function () {
@@ -222,20 +207,28 @@
     },
 
     login: function () {
-      if (A.logged() && !params.get("done")) {
-        /* Нажали «Выйти» */
-        A.store.set("demoUser", "");
-        location.replace(url("index.html"));
+      var S = window.SERVER, back = params.get("back"), mode = params.get("mode") === "register" ? "register" : "login";
+      function box(inner) { wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA">' + inner + "</div>"); }
+      function done() { location.href = back ? url("book.html", { id: back }) : url("index.html"); }
+      if (S.user) {
+        box('<h1 class="page-title">' + esc(S.user.name) + "</h1><p>" + esc(S.user.grp) + '</p><a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + '</a><button type="button" class="btn dark" id="out">' + T.logout + "</button>");
+        document.getElementById("out").onclick = function () { window.API.post("logout").then(function () { location.href = url("index.html"); }); };
         return;
       }
-      var back = params.get("back");
-      wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA"><h1 class="page-title">' + T.loginTitle + "</h1><p>" + (A.logged() ? T.loggedIn : T.loginLead) + "</p>" +
-        (A.logged() ? '<a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + "</a>" : '<button type="button" class="btn dark" id="google">' + T.google + "</button>") +
-        "<p>" + T.loginNote + "</p></div>");
-      var g = document.getElementById("google");
-      if (g) g.onclick = function () {
-        A.store.set("demoUser", "1");
-        location.href = back ? url("book.html", { id: back }) : url("login.html", { done: "1" });
+      function field(name, label, attrs) { return "<label>" + label + '<input name="' + name + '" required ' + (attrs || "") + "></label>"; }
+      var reg = mode === "register";
+      if (reg && !S.inCollege) return box('<h1 class="page-title">' + T.register + "</h1><p>" + T.regOutside + '</p><a class="more" href="' + url("login.html") + '">' + T.login + "</a>");
+      box('<h1 class="page-title">' + (reg ? T.register : T.loginTitle) + "</h1><p>" + T.loginLead + '</p><form id="auth"><div class="login-fields">' +
+        (reg ? field("name", T.fullName, 'maxlength="80" autocomplete="name"') + field("group", T.group, 'maxlength="40"') : "") +
+        field("login", T.loginName, 'maxlength="40" autocomplete="username"' + (reg ? ' pattern="[A-Za-z0-9._\\-]{3,40}" title="' + T.loginRule + '"' : "")) +
+        field("password", T.password, 'type="password" ' + (reg ? 'minlength="6" autocomplete="new-password"' : 'autocomplete="current-password"')) +
+        '</div><button class="btn dark">' + (reg ? T.register : T.login) + '</button><div class="status" id="authError" role="alert"></div></form>' +
+        '<a class="more" href="' + url("login.html", Object.assign(reg ? {} : { mode: "register" }, back ? { back: back } : {})) + '">' + (reg ? T.haveAccount : T.register) + "</a>");
+      document.getElementById("auth").onsubmit = function (e) {
+        e.preventDefault();
+        window.API.post(mode, new FormData(e.target)).then(done).catch(function (err) {
+          document.getElementById("authError").textContent = window.API.message(err);
+        });
       };
     }
   };

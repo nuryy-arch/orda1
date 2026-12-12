@@ -1,6 +1,10 @@
 /* Общее для всех страниц: язык, шапка, подвал, доступность, помощник */
 (function () {
   var D = window.DATA;
+  if (!window.SERVER) {
+    document.getElementById("main").innerHTML = '<p style="padding:40px;text-align:center">Сервер не отвечает. Сайту нужен хостинг с PHP, открывать файлы с диска нельзя.<br>Сервер жауап бермейді.</p>';
+    return;
+  }
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -33,7 +37,8 @@
   };
   function icon(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + "</svg>"; }
   var page = document.body.getAttribute("data-page");
-  var logged = function () { return store.get("demoUser") === "1"; };
+  var server = window.SERVER;
+  var logged = function () { return !!(server && server.user); };
   var ABOUT = ["history", "info", "structure", "rules", "contact"];
 
   /* ---------- Шапка ---------- */

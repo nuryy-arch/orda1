@@ -1,0 +1,4 @@
+# Здесь только картинки: скрипты не выполняются
+<FilesMatch "\.(?i:php\d?|phtml|phar|cgi|pl|py)$">
+  Require all denied
+</FilesMatch>

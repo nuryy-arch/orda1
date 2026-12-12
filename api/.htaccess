@@ -1,0 +1,3 @@
+<FilesMatch "^(config.*\.php|lib\.php|demo-books\.json)$">
+  Require all denied
+</FilesMatch>
