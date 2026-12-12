@@ -60,7 +60,7 @@
   function select(name, label, list) {
     return "<label>" + label + '<select name="' + name + '">' + list.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
   }
-  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + "</p>" +
+  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p><p class="note" id="netInfo" style="margin:0 0 24px">' + T.netChecking + "</p>" +
     '<section class="panel"><h2>' + T.addByIsbn + '</h2><div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
     '<form id="bookForm"><div class="fields">' +
       field("title", T.bookTitle + " *", "required") + field("author", T.bookAuthor + " *", "required") +
@@ -73,6 +73,11 @@
     '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn dark" id="download">' + T.download + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
     '<section class="panel" id="fund" hidden><h2>' + T.fund + '</h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul>' +
     '<p class="row" style="margin-top:18px"><button type="button" class="btn" id="reset">' + T.resetLocal + "</button></p></section></div></div>";
+
+  var netInfo = document.getElementById("netInfo");
+  window.NETWORK.currentIP().then(function (ip) {
+    netInfo.textContent = T.netYourIp + ": " + ip + ". " + (window.NETWORK.allows(ip) ? T.netListed : T.netNotListed);
+  }).catch(function () { netInfo.textContent = T.netError; });
 
   var form = document.getElementById("bookForm"), el = form.elements;
   var status = document.getElementById("status"), items = document.getElementById("items"), filter = document.getElementById("filter");

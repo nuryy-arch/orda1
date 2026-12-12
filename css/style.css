@@ -270,6 +270,7 @@ html.a-contrast .panel,html.a-contrast .stock div{background:#000;color:#fff;bor
 html.a-contrast .stock span,html.a-contrast .stock strong{color:#fff}
 .scan{margin-bottom:14px}
 .actions{margin-bottom:24px}
+#netNote button{background:none;border-width:0 0 2px;margin-left:8px}
 .sr{position:absolute;width:1px!important;height:1px!important;opacity:0;overflow:hidden}
 label.btn{cursor:pointer}
 label.btn:focus-within{outline:3px solid var(--gold-logo)}

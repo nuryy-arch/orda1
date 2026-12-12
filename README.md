@@ -36,7 +36,13 @@ ISBN можно ввести вручную, отсканировать каме
 
 Если число экземпляров меняли на этой странице, оно главнее, чем `total` и `taken` в `data.js`.
 
+## Чтение только из сети колледжа
+Впишите внешний IP колледжа в `js/network.js`. Пока список пуст, книги не открываются.
+Если провайдер меняет IP колледжа, список нужно обновлять (или взять у провайдера постоянный IP).
+Это ограничение на кнопке «Читать», а не защита файлов: PDF по прямой ссылке откроет любой.
+
 ## Файлы
+js/network.js;
 admin.html, js/added.js, js/stock.js, js/admin.js, js/admin-config.js, js/vendor/ (библиотека сканирования html5-qrcode);
 index, catalog, book, search, news, news-detail, e-libraries, about, login (.html);
 css/theme.css, css/style.css; js/data.js, i18n.js, common.js, pages.js; img/; manifest.webmanifest, sw.js.

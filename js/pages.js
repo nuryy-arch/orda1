@@ -152,11 +152,28 @@
         '<div class="book-top"><div>' + cover(b) + "</div><div><h1>" + esc(b.title) + '</h1><div class="author">' + icon("user") + esc(b.author) + "</div>" +
         '<dl class="info">' + row(T.language, LANGS[b.lang] || b.lang) + row(T.fileSize, b.size) + row(T.views, String(b.views)) + (b.year ? row(T.year, b.year) : "") + (b.isbn ? row("ISBN", b.isbn) : "") + "</dl>" + stockBox(b) +
         '<a class="tag" href="' + url("catalog.html", { category: b.category }) + '">' + esc(cat) + '</a><div class="read-box">' +
-        (A.logged() ? '<button type="button" class="btn dark" id="read">' + icon("book") + T.read + "</button>"
+        (A.logged() ? '<button type="button" class="btn dark" id="read" disabled>' + icon("book") + T.read + "</button>"
                     : '<a class="btn dark" href="' + url("login.html", { back: b.id }) + '">' + icon("arrow") + T.needLogin + "</a>") +
-        '<div class="note" id="noFile" hidden>' + T.noFile + "</div></div></div></div>" +
+        '<div class="note" id="netNote" role="status" hidden></div><div class="note" id="noFile" hidden>' + T.noFile + "</div></div></div></div>" +
         '<h2 class="sub-title">' + T.similar + '</h2><div class="grid g4">' + similar.map(function (x) { return bookCard(x); }).join("") + "</div>");
       var read = document.getElementById("read");
+      /* Кнопка «Читать» включается только в сети колледжа */
+      var netNote = document.getElementById("netNote");
+      function checkNetwork() {
+        read.disabled = true;
+        netNote.hidden = false;
+        netNote.textContent = T.netChecking;
+        function refuse(text) {
+          netNote.innerHTML = esc(text) + ' <button type="button" class="more" id="retry">' + T.netRetry + "</button>";
+          document.getElementById("retry").onclick = checkNetwork;
+        }
+        window.NETWORK.currentIP().then(function (ip) {
+          if (!window.NETWORK.allows(ip)) return refuse(T.netOutside);
+          read.disabled = false;
+          netNote.hidden = true;
+        }).catch(function () { refuse(T.netError); });
+      }
+      if (read) checkNetwork();
       if (read) read.onclick = function () {
         if (b.file) window.open(b.file, "_blank", "noopener");
         else document.getElementById("noFile").hidden = false;
