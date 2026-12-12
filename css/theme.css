@@ -1,0 +1,19 @@
+/* Цвета и шрифты ORDA High College (взяты со скриншотов ordacollege.edu.kz) */
+:root{
+  --teal:#043a41;
+  --teal-2:#0a535c;
+  --gold:#ab9d60;
+  --gold-logo:#c2a041;
+  --gold-dark:#857736;
+  --footer:#011c20;
+  --footer-2:#102325;
+  --bg:#f7faff;
+  --card:#ffffff;
+  --text:#111111;
+  --muted:#6b7275;
+  --line:#e3e8ec;
+  --accent:#19b3c4;
+  --font:Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --radius:6px;
+  --shadow:0 2px 14px rgba(4,58,65,.08);
+}

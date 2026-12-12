@@ -1,0 +1,12 @@
+{
+  "name": "Электронная библиотека ORDA",
+  "short_name": "ORDA Library",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#f7faff",
+  "theme_color": "#043a41",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
