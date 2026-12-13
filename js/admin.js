@@ -75,7 +75,7 @@
     function safe(f) { return f().catch(function () { failed++; return null; }); }
     return safe(openLibrary).then(function (first) {
       return first || safe(google).then(function (second) {
-        if (!second && failed) throw new Error("offline");
+        if (!second && failed === 2) throw new Error("offline");
         return second;
       });
     });
@@ -162,14 +162,14 @@
     stopCamera().then(function () { return window.API.post("logout"); }).then(function () { location.reload(); });
   };
 
-  /* ---------- Сканирование QR-кода и штрихкода ---------- */
+  /* ---------- Сканирование QR-кода и штрихкода (ZXing) ---------- */
   var reader = document.getElementById("reader"), camBtn = document.getElementById("scanCam"), stopBtn = document.getElementById("scanStop"), fileInput = document.getElementById("scanFile");
-  var scanner = null, running = null;
+  var stream = null, session = 0, canvas = document.createElement("canvas");
 
-  function makeScanner() {
-    var F = window.Html5QrcodeSupportedFormats;
-    return scanner || (scanner = new Html5Qrcode("reader", { formatsToSupport: [F.QR_CODE, F.EAN_13], verbose: false }));
-  }
+  ZXingWASM.prepareZXingModule({ overrides: { locateFile: function (path, prefix) {
+    return /\.wasm$/.test(path) ? "js/vendor/" + path : prefix + path;
+  } } });
+
   /* ISBN из текста кода: ISBN-13 (978/979) или ISBN-10, в том числе внутри ссылки */
   function findIsbn(text) {
     var parts = String(text).match(/[0-9][0-9\- ]{8,}[0-9Xx]/g) || [];
@@ -185,31 +185,75 @@
     document.getElementById("isbn").value = isbn;
     document.getElementById("isbnForm").requestSubmit();
   }
+  /* Читает коды из части изображения. Возвращает текст (сначала тот, где есть ISBN) или "" */
+  function decode(source, width, height, crop, maxSide) {
+    var sw = width * crop, sh = height * crop, k = Math.min(1, maxSide / Math.max(sw, sh));
+    canvas.width = Math.round(sw * k);
+    canvas.height = Math.round(sh * k);
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(source, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+    var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return ZXingWASM.readBarcodes(image, { formats: ["EAN13", "QRCode"], tryHarder: true, tryRotate: true, tryInvert: true, maxNumberOfSymbols: 4 }).then(function (found) {
+      var texts = found.filter(function (r) { return r.isValid; }).map(function (r) { return r.text; });
+      return texts.filter(findIsbn)[0] || texts[0] || "";
+    });
+  }
   function camera(on) { reader.hidden = !on; stopBtn.hidden = !on; camBtn.disabled = on; fileInput.disabled = on; }
-  /* Всегда дожидается запуска камеры, прежде чем остановить её */
   function stopCamera() {
-    if (!running) return Promise.resolve();
-    var current = running;
-    running = null;
-    return current.then(function () { return scanner.stop(); }).catch(function () {}).then(function () { camera(false); });
+    session++;
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null;
+    reader.textContent = "";
+    camera(false);
+    return Promise.resolve();
   }
   camBtn.onclick = function () {
-    var done = false;
+    var mine = ++session, video = document.createElement("video"), frame = 0;
+    function failed() { if (mine !== session) return; stopCamera(); status.textContent = T.scanNoCamera; }
     camera(true);
     status.textContent = T.scanAim;
-    running = makeScanner().start({ facingMode: "environment" }, { fps: 10 }, function (text) {
-      if (done) return;
-      done = true;
-      stopCamera().then(function () { useCode(text); });
-    }, function () {});
-    running.catch(function () { running = null; camera(false); status.textContent = T.scanNoCamera; });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { failed(); return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(function (s) {
+      if (mine !== session) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = s;
+      var track = s.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
+      if (can.focusMode && can.focusMode.indexOf("continuous") > -1) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function () {});
+      video.muted = true;
+      video.setAttribute("playsinline", "");
+      video.srcObject = s;
+      reader.appendChild(video);
+      return video.play().then(next);
+    }).catch(failed);
+    function next() {
+      if (mine !== session) return;
+      if (!video.videoWidth) { setTimeout(next, 100); return; }
+      /* по очереди весь кадр и увеличенная середина */
+      decode(video, video.videoWidth, video.videoHeight, frame++ % 2 ? 0.6 : 1, 1600).then(function (text) {
+        if (mine !== session) return;
+        if (!text) { setTimeout(next, 80); return; }
+        stopCamera();
+        useCode(text);
+      }).catch(failed);
+    }
   };
   stopBtn.onclick = function () { stopCamera(); status.textContent = ""; };
+  /* Фото пробуем в разных размерах и с увеличенной серединой */
+  function decodePhoto(file) {
+    var url = URL.createObjectURL(file), img = new Image();
+    var tries = [[1, 1600], [1, 3000], [1, 900], [0.6, 1600], [0.35, 1600], [1, 500]];
+    return new Promise(function (ok, fail) { img.onload = ok; img.onerror = fail; img.src = url; }).then(function step(_, i) {
+      i = i || 0;
+      if (i >= tries.length) return "";
+      return decode(img, img.naturalWidth, img.naturalHeight, tries[i][0], tries[i][1]).then(function (text) { return text || step(null, i + 1); });
+    }).finally(function () { URL.revokeObjectURL(url); });
+  }
   fileInput.onchange = function () {
     var file = fileInput.files[0];
     if (!file) return;
     status.textContent = T.searching;
-    makeScanner().scanFile(file, false).then(useCode).catch(function () { status.textContent = T.scanFail; });
+    decodePhoto(file).then(function (text) {
+      if (text) useCode(text); else status.textContent = T.scanFail;
+    }).catch(function () { status.textContent = T.scanFail; });
     fileInput.value = "";
   };
   draw();

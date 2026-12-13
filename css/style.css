@@ -279,3 +279,4 @@ label.btn:focus-within{outline:3px solid var(--gold-logo)}
 .login-fields label{display:grid;gap:5px;font-size:.8rem;font-weight:700;color:var(--teal)}
 .login-fields input{height:42px;border:1px solid var(--line);border-radius:4px;padding:0 12px;background:#fff;color:#111}
 .article img{max-height:680px;object-fit:contain}
+#reader video{display:block;width:100%}
