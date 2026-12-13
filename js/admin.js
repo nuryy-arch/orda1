@@ -218,6 +218,7 @@
       stream = s;
       var track = s.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
       if (can.focusMode && can.focusMode.indexOf("continuous") > -1) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function () {});
+      if (can.zoom && can.zoom.max >= 2) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(function () {});
       video.muted = true;
       video.setAttribute("playsinline", "");
       video.srcObject = s;
@@ -227,13 +228,19 @@
     function next() {
       if (mine !== session) return;
       if (!video.videoWidth) { setTimeout(next, 100); return; }
+      /* состояние на экране: по нему видно, идёт ли распознавание */
+      status.textContent = T.scanAim + " 15–25 см. [" + video.videoWidth + "×" + video.videoHeight + " · " + (frame + 1) + "]";
       /* по очереди весь кадр и увеличенная середина */
       decode(video, video.videoWidth, video.videoHeight, frame++ % 2 ? 0.6 : 1, 1600).then(function (text) {
         if (mine !== session) return;
         if (!text) { setTimeout(next, 80); return; }
         stopCamera();
         useCode(text);
-      }).catch(failed);
+      }).catch(function (e) {
+        if (mine !== session) return;
+        stopCamera();
+        status.textContent = T.scanFail + " (" + (e && e.message || e) + ")";
+      });
     }
   };
   stopBtn.onclick = function () { stopCamera(); status.textContent = ""; };
@@ -253,7 +260,7 @@
     status.textContent = T.searching;
     decodePhoto(file).then(function (text) {
       if (text) useCode(text); else status.textContent = T.scanFail;
-    }).catch(function () { status.textContent = T.scanFail; });
+    }).catch(function (e) { status.textContent = T.scanFail + " (" + (e && e.message || e) + ")"; });
     fileInput.value = "";
   };
   draw();
