@@ -15,6 +15,12 @@
   /* Значок «Новая» получают 8 последних добавленных книг */
   var newIds = D.books.slice().sort(byNew).slice(0, 8).map(function (b) { return b.id; });
 
+  /* Если картинка новости не загрузилась, показываем заглушку */
+  document.addEventListener("error", function (e) {
+    var img = e.target;
+    if (img.tagName !== "IMG" || !img.classList.contains("thumb")) return;
+    img.outerHTML = '<div class="thumb ph">' + icon("book") + "</div>";
+  }, true);
   function cover(b) {
     return b.cover ? '<img class="cover" src="' + esc(b.cover) + '" alt="' + esc(b.title) + '" loading="lazy">'
       : '<div class="cover ph">' + icon("book") + "<small>" + esc(b.title) + "</small></div>";
