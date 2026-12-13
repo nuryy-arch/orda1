@@ -43,7 +43,7 @@ ISBN можно ввести вручную, отсканировать каме
 
 ## Файлы
 js/network.js;
-admin.html, js/added.js, js/stock.js, js/admin.js, js/admin-config.js, js/vendor/ (библиотека сканирования html5-qrcode);
+admin.html, js/added.js, js/stock.js, js/admin.js, js/admin-config.js, js/vendor/ (библиотека сканирования zxing-wasm);
 index, catalog, book, search, news, news-detail, e-libraries, about, login (.html);
 css/theme.css, css/style.css; js/data.js, i18n.js, common.js, pages.js; img/; manifest.webmanifest, sw.js.
 
