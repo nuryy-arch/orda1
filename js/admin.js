@@ -94,7 +94,8 @@
     lookup(isbn).then(function (b) {
       if (mine !== request) return;
       if (!b) { status.textContent = T.isbnMissing; el.title.focus(); return; }
-      ["title", "author", "year", "cover"].forEach(function (k) { if (b[k]) el[k].value = b[k]; });
+      ["title", "author", "year"].forEach(function (k) { if (b[k]) el[k].value = b[k]; });
+      if (b.cover) el.coverUrl.value = b.cover;
       if (b.lang === "ru" || b.lang === "en" || b.lang === "kk") el.lang.value = b.lang;
       status.textContent = T.isbnFound;
     }).catch(function () { if (mine === request) status.textContent = T.isbnOffline; });
