@@ -20,7 +20,6 @@ function db(): PDO {
     if ($db) return $db;
     $dir = $CFG['data_dir'];
     if (!is_dir("$dir/books") && !@mkdir("$dir/books", 0750, true)) fail(500, 'data_dir');
-    $new = !is_file("$dir/library.sqlite");
     $db = new PDO("sqlite:$dir/library.sqlite", null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -37,12 +36,6 @@ function db(): PDO {
         grp TEXT NOT NULL, password TEXT NOT NULL, created TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, first TEXT NOT NULL, last TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, time INTEGER NOT NULL)');
-    if ($new && $CFG['load_demo']) {
-        $add = $db->prepare('INSERT INTO books (title, author, category, lang, total, taken, added) VALUES (?,?,?,?,?,?,?)');
-        foreach (json_decode(file_get_contents(__DIR__ . '/demo-books.json'), true) as $b) {
-            $add->execute([$b['title'], $b['author'], $b['category'], $b['lang'], $b['total'], $b['taken'], $b['added']]);
-        }
-    }
     return $db;
 }
 

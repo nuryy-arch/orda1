@@ -20,7 +20,7 @@ PHP 8.0 или новее с расширениями `pdo_sqlite` и `fileinfo`
 
 ```
 location ^~ /library/data/ { deny all; }
-location ~ ^/library/api/(config.*\.php|lib\.php|demo-books\.json)$ { deny all; }
+location ~ ^/library/api/(config.*\.php|lib\.php)$ { deny all; }
 location ~ ^/library/uploads/.*\.(php|phtml|phar)$ { deny all; }
 ```
 
@@ -41,8 +41,6 @@ location ~ ^/library/uploads/.*\.(php|phtml|phar)$ { deny all; }
   отмечает выдачу и возврат. Забытый пароль меняется в `config.php`.
 - **Просмотры:** один на книгу от посетителя в день.
 - **Посетители:** каждый браузер считается один раз (cookie на год). **Читатели:** зарегистрированные пользователи.
-- **Демо-книги** загружаются в пустую базу при `load_demo => true`. Удалите их на `admin.html`
-  или поставьте `false` до первого запуска.
 - **Тексты, новости, контакты:** `js/data.js`. Подписи: `js/i18n.js`. Цвета: `css/theme.css`.
 
 ## Резервная копия

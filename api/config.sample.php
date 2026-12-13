@@ -19,8 +19,6 @@ return [
     // Наибольший размер PDF в мегабайтах (проверьте также upload_max_filesize в php.ini)
     'max_pdf_mb' => 100,
 
-    // Заполнить пустую базу демонстрационными книгами
-    'load_demo' => true,
 
     'timezone' => 'Asia/Almaty',
 ];
