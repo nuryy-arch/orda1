@@ -35,6 +35,7 @@ function db(): PDO {
     $db->exec('CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
         grp TEXT NOT NULL, password TEXT NOT NULL, created TEXT NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, first TEXT NOT NULL, last TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, time INTEGER NOT NULL)');
     if ($new && $CFG['load_demo']) {
         $add = $db->prepare('INSERT INTO books (title, author, category, lang, total, taken, added) VALUES (?,?,?,?,?,?,?)');

@@ -7,6 +7,7 @@ window.DATA = {
   settings: {
     defaultLang: "ru",                 // "ru" или "kk"
     users: 0,                          // подставляет сервер
+    visitors: 0,                       // подставляет сервер
     perPage: 12,                       // книг на странице каталога
     newsPerPage: 6
   },

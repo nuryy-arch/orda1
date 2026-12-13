@@ -31,6 +31,7 @@ if ($action === 'boot') {
     $data = [
         'books' => all_books(),
         'users' => (int)query('SELECT COUNT(*) FROM users')->fetchColumn(),
+        'visitors' => (int)query('SELECT COUNT(*) FROM visitors')->fetchColumn(),
     ];
     $server = [
         'csrf' => $_SESSION['csrf'], 'user' => reader(), 'admin' => is_admin(),
@@ -42,6 +43,7 @@ if ($action === 'boot') {
     echo 'window.SERVER=' . json_encode($server, $flags) . ';';
     echo 'window.DATA.books=' . json_encode($data['books'], $flags) . ';';
     echo 'window.DATA.settings.users=' . $data['users'] . ';';
+    echo 'window.DATA.settings.visitors=' . $data['visitors'] . ';';
     exit;
 }
 
@@ -66,6 +68,15 @@ if (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) fail(413, 'tooB
 if (!hash_equals($_SESSION['csrf'], $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '')) fail(403, 'csrf');
 
 switch ($action) {
+case 'visit':
+    // Один браузер считается один раз. Боты без JavaScript и cookie сюда не доходят.
+    $v = $_COOKIE['orda_v'] ?? '';
+    if (!is_string($v) || !preg_match('/^[a-f0-9]{32}$/', $v)) $v = bin2hex(random_bytes(16));
+    setcookie('orda_v', $v, ['expires' => time() + 31536000, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+    query('INSERT OR IGNORE INTO visitors VALUES (?, ?, ?)', [$v, date('Y-m-d'), date('Y-m-d')]);
+    query('UPDATE visitors SET last = ? WHERE id = ?', [date('Y-m-d'), $v]);
+    reply(['visitors' => (int)query('SELECT COUNT(*) FROM visitors')->fetchColumn()]);
+
 case 'view':
     // Один просмотр книги от одного посетителя в день
     $id = (int)input('id');

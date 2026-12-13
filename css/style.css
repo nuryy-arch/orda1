@@ -52,7 +52,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .search-pill input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);height:40px}
 .search-pill:focus-within{border-color:var(--gold)}
 .search-pill .btn{border-radius:50px;padding:11px 26px}
-.stats{display:flex;justify-content:center;gap:56px;margin-top:36px}
+.stats{display:flex;flex-wrap:wrap;justify-content:center;gap:24px 56px;margin-top:36px}
 .stats strong{display:block;font-size:1.8rem;color:#e2cf85}
 .stats span{font-size:.9rem;opacity:.85}
 
@@ -224,7 +224,7 @@ html.a-font body{font-family:Verdana,Tahoma,sans-serif;letter-spacing:.04em;line
 @media(max-width:600px){
   .hero{padding:44px 0}
   .hero h1{font-size:1.7rem}
-  .stats{gap:28px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .g3{grid-template-columns:minmax(0,1fr)}
   .g4,.catalog .g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .footer .cols{grid-template-columns:minmax(0,1fr)}

@@ -93,7 +93,7 @@
     home: function () {
       main.innerHTML =
         '<section class="hero"><div class="wrap"><h1>' + T.heroTitle + "</h1><p>" + T.heroText + "</p>" + searchForm("") +
-          '<div class="stats"><div><strong>' + D.books.length + "</strong><span>" + T.statBooks + "</span></div><div><strong>" + esc(D.settings.users) + "</strong><span>" + T.statUsers + "</span></div><div><strong>" + D.categories.length + "</strong><span>" + T.statCats + "</span></div></div></div></section>" +
+          '<div class="stats"><div><strong>' + D.books.length + "</strong><span>" + T.statBooks + "</span></div><div><strong>" + esc(D.settings.users) + "</strong><span>" + T.statUsers + '</span></div><div><strong id="visitors">' + esc(D.settings.visitors) + "</strong><span>" + T.statVisitors + "</span></div><div><strong>" + D.categories.length + "</strong><span>" + T.statCats + "</span></div></div></div></section>" +
         '<section class="section"><div class="wrap">' + secHead(T.college, T.latestNews, url("news.html")) + '<div class="grid g3">' + newsSorted.slice(0, 3).map(function (n) { return newsCard(n, false); }).join("") + "</div></div></section>" +
         '<section class="section"><div class="wrap">' + secHead(T.library, T.popular, url("catalog.html", { sort: "popular" })) + '<div class="grid g4">' + D.books.slice().sort(byPop).slice(0, 8).map(function (b) { return bookCard(b); }).join("") + "</div></div></section>" +
         '<section class="section"><div class="wrap">' + secHead(T.library, T.newest, url("catalog.html", { sort: "newest" })) + '<div class="grid g4">' + D.books.slice().sort(byNew).slice(0, 8).map(function (b) { return bookCard(b, "new"); }).join("") + "</div></div></section>" +
@@ -239,4 +239,10 @@
     }
   };
   if (render[page]) render[page]();
+
+  /* Счётчик реальных посетителей */
+  window.API.post("visit").then(function (r) {
+    var el = document.getElementById("visitors");
+    if (el) el.textContent = r.visitors;
+  }).catch(function () {});
 })();
