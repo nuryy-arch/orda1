@@ -38,16 +38,18 @@ module.exports = async (req, res) => {
   d = (d.match(/97[89]\d{10}$/) || [d])[0];
   if (d.length !== 10 && d.length !== 13) return res.status(200).json({ text: "", problem: "" });
   const same = new RegExp("(?<!\\d)" + d.split("").join("[-‐-– ]?") + "(?!\\d)");
-  const stop = Date.now() + 9000;
+  const stop = Date.now() + 50000; // KazNEB отвечает медленно
   try {
-    for (const q of variants(typed, d)) {
-      const list = await get("https://kazneb.kz/ru/catalogue/result?flt=top&q=" + encodeURIComponent(q), stop);
-      if (!same.test(toText(list))) continue;
-      const ids = [...new Set([...list.matchAll(/catalogue\/view\/(\d+)/g)].map((m) => m[1]))].slice(0, 10);
-      for (const id of ids) {
-        const text = toText(await get("https://kazneb.kz/ru/catalogue/view/" + id, stop));
-        if (same.test(text)) return res.status(200).json({ text, problem: "" });
-      }
+    // все варианты записи ISBN запрашиваются одновременно
+    const lists = await Promise.allSettled(variants(typed, d).map((q) =>
+      get("https://kazneb.kz/ru/catalogue/result?flt=top&q=" + encodeURIComponent(q), stop)));
+    const ok = lists.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!ok.length) throw lists[0].reason;
+    const ids = [...new Set(ok.filter((l) => same.test(toText(l)))
+      .flatMap((l) => [...l.matchAll(/catalogue\/view\/(\d+)/g)].map((m) => m[1])))].slice(0, 10);
+    for (const id of ids) {
+      const text = toText(await get("https://kazneb.kz/ru/catalogue/view/" + id, stop));
+      if (same.test(text)) return res.status(200).json({ text, problem: "" });
     }
     res.status(200).json({ text: "", problem: "" });
   } catch (e) {

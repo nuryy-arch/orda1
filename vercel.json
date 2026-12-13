@@ -1,0 +1,4 @@
+{
+  "regions": ["fra1"],
+  "functions": { "api/kazneb.js": { "maxDuration": 60 } }
+}
