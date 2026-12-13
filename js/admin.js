@@ -1,37 +1,8 @@
 /* Страница библиотекаря: добавление по ISBN и учёт экземпляров */
 (function () {
+  if (!window.APP) return;
   var A = window.APP, D = A.D, T = A.T, esc = A.esc, L = A.L, S = window.STOCK;
   var main = document.getElementById("main");
-  var CFG = window.ADMIN, SESSION = "ordaAdmin";
-
-  /* SHA-256: пароль в admin-config.js хранится не открытым текстом */
-  function sha256(text) {
-    var bytes = Array.prototype.slice.call(new TextEncoder().encode(text)), bits = bytes.length * 8, i, j;
-    bytes.push(128);
-    while (bytes.length % 64 !== 56) bytes.push(0);
-    for (i = 7; i >= 0; i--) bytes.push(Math.floor(bits / Math.pow(2, i * 8)) & 255);
-    var H = [], K = [], n = 2, found = 0;
-    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
-    while (found < 64) {
-      for (j = 2; j * j <= n && n % j; j++) {}
-      if (j * j > n) { if (found < 8) H.push(frac(Math.sqrt(n))); K.push(frac(Math.cbrt(n))); found++; }
-      n++;
-    }
-    function r(x, k) { return (x >>> k) | (x << (32 - k)); }
-    for (var o = 0; o < bytes.length; o += 64) {
-      var w = [], v = H.slice();
-      for (i = 0; i < 64; i++) {
-        if (i < 16) w[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
-        else w[i] = (w[i - 16] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 7] + (r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
-        var t1 = (v[7] + (r(v[4], 6) ^ r(v[4], 11) ^ r(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i]) | 0;
-        var t2 = ((r(v[0], 2) ^ r(v[0], 13) ^ r(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]))) | 0;
-        v.pop(); v.unshift((t1 + t2) | 0); v[4] = (v[4] + t1) | 0;
-      }
-      for (i = 0; i < 8; i++) H[i] = (H[i] + v[i]) | 0;
-    }
-    return H.map(function (x) { return ("00000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
-  }
-  function authed() { try { return sessionStorage.getItem(SESSION) === CFG.passwordHash; } catch (e) { return false; } }
 
   /* Окно входа. Пока вход не выполнен, остальная страница не строится */
   function showLogin() {
@@ -40,15 +11,10 @@
       '<button class="btn dark">' + T.login + '</button><div class="status" id="loginError" role="alert"></div></form></div></div>';
     document.getElementById("adminLogin").onsubmit = function (e) {
       e.preventDefault();
-      var el = e.target.elements;
-      if (el.login.value.trim() === CFG.login && sha256(el.password.value) === CFG.passwordHash) {
-        try { sessionStorage.setItem(SESSION, CFG.passwordHash); } catch (err) {}
-        start();
-      } else {
-        document.getElementById("loginError").textContent = T.loginWrong;
-        el.password.value = "";
-        el.password.focus();
-      }
+      window.API.post("admin_login", new FormData(e.target)).then(function () { location.reload(); }).catch(function (err) {
+        document.getElementById("loginError").textContent = window.API.message(err);
+        e.target.elements.password.value = "";
+      });
     };
   }
 
@@ -60,7 +26,7 @@
   function select(name, label, list) {
     return "<label>" + label + '<select name="' + name + '">' + list.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
   }
-  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p><p class="note" id="netInfo" style="margin:0 0 24px">' + T.netChecking + "</p>" +
+  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p><p class="note" id="netInfo" style="margin:0 0 24px"></p>' +
     '<section class="panel"><h2>' + T.addByIsbn + '</h2><div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
     '<form id="bookForm"><div class="fields">' +
       field("title", T.bookTitle + " *", "required") + field("author", T.bookAuthor + " *", "required") +
@@ -68,26 +34,56 @@
       select("lang", T.language, [["kk", "Қазақша"], ["ru", "Русский"], ["en", "English"]]) +
       field("year", T.year, 'inputmode="numeric"') + field("isbn", "ISBN") +
       field("total", T.total + " *", 'type="number" min="0" step="1" required', "1") + field("taken", T.taken, 'type="number" min="0" step="1" required', "0") +
-      field("cover", T.coverUrl) + field("file", T.fileUrl) +
+      field("coverUrl", T.coverUrl) + field("coverFile", T.coverFile, 'type="file" accept="image/jpeg,image/png,image/webp"') + field("pdfFile", T.pdfFile, 'type="file" accept="application/pdf"') +
     '</div><button class="btn">' + T.save + '</button></form><div class="status" id="status" role="status"></div></section>' +
-    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn dark" id="download">' + T.download + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
+    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn" id="newBook">' + T.newBook + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
     '<section class="panel" id="fund" hidden><h2>' + T.fund + '</h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul>' +
-    '<p class="row" style="margin-top:18px"><button type="button" class="btn" id="reset">' + T.resetLocal + "</button></p></section></div></div>";
+    "</section></div></div>";
 
   var netInfo = document.getElementById("netInfo");
-  window.NETWORK.currentIP().then(function (ip) {
-    netInfo.textContent = T.netYourIp + ": " + ip + ". " + (window.NETWORK.allows(ip) ? T.netListed : T.netNotListed);
-  }).catch(function () { netInfo.textContent = T.netError; });
+  netInfo.textContent = T.netYourIp + ": " + window.SERVER.ip + ". " + (window.SERVER.inCollege ? T.netListed : T.netNotListed);
 
   var form = document.getElementById("bookForm"), el = form.elements;
   var status = document.getElementById("status"), items = document.getElementById("items"), filter = document.getElementById("filter");
-  var editing = null;   /* книга с тем же ISBN, уже имеющаяся в фонде */
+  var editing = null;   /* книга, которую сейчас изменяют */
   var request = 0;      /* номер запроса, чтобы старый ответ не затёр новый */
 
   function clean(s) { return String(s || "").replace(/[^0-9xX]/g, "").toUpperCase(); }
 
-  /* Поиск в открытых базах книг */
-  function lookup(isbn) {
+  /* Разбор библиографической записи KazNEB: "Название [Мәтін] / Автор .- Город : Издательство, год" */
+  function parseKazneb(text) {
+    var m = String(text || "").match(/^(.+?)\s*\[+(Мәтін|Текст|Text)\]+(.*)$/m);
+    if (!m) return null;
+    var rest = m[3];
+    var author = (rest.match(/\/\s*([^\/;]*?)\s*(?:\.\.\.|;|\.\s*[-–]|[-–]\s|$)/) || ["", ""])[1];
+    var year = (rest.match(/,\s*((?:19|20)\d\d)(?!\d)/) || ["", ""])[1];
+    return { title: m[1].replace(/\s*:\s*$/, ""), author: author, year: year, cover: "", lang: m[2] === "Мәтін" ? "kk" : "ru" };
+  }
+
+  /* Казахстанские ISBN сначала ищутся в KazNEB, остальные сначала в мировых базах */
+  function lookup(isbn, typed) {
+    var down = false, why = "";
+    function kazneb() {
+      var q = typed || isbn;
+      /* На Vercel работает функция api/kazneb.js, на обычном сервере PHP */
+      return fetch("api/kazneb?isbn=" + encodeURIComponent(q))
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .catch(function () { return window.API.post("kazneb", { isbn: q }); })
+        .then(function (r) {
+        if (r.problem) { down = true; why = r.problem; }
+        return parseKazneb(r.text);
+      }).catch(function (e) { down = true; why = "сервер: " + e.message; return null; });
+    }
+    function world() { return lookupWorld(isbn).catch(function () { down = true; return null; }); }
+    var order = /^(978601|9965)/.test(isbn) ? [kazneb, world] : [world, kazneb];
+    return order[0]().then(function (b) { return b || order[1](); }).then(function (b) {
+      if (!b && down) throw new Error(why);
+      return b;
+    });
+  }
+
+  /* Поиск в мировых открытых базах книг */
+  function lookupWorld(isbn) {
     function json(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
     function openLibrary() {
       return json("https://openlibrary.org/api/books?bibkeys=ISBN:" + isbn + "&format=json&jscmd=data").then(function (d) {
@@ -111,7 +107,7 @@
     function safe(f) { return f().catch(function () { failed++; return null; }); }
     return safe(openLibrary).then(function (first) {
       return first || safe(google).then(function (second) {
-        if (!second && failed) throw new Error("offline");
+        if (!second && failed === 2) throw new Error("offline");
         return second;
       });
     });
@@ -119,56 +115,52 @@
 
   document.getElementById("isbnForm").onsubmit = function (e) {
     e.preventDefault();
-    var isbn = clean(document.getElementById("isbn").value), mine = ++request;
+    var typed = document.getElementById("isbn").value;
+    var isbn = findIsbn(typed) || clean(typed), mine = ++request;
     if (isbn.length !== 10 && isbn.length !== 13) { status.textContent = T.isbnBad; return; }
     form.reset();
-    editing = D.books.filter(function (b) { return clean(b.isbn) === isbn; })[0] || null;
-    if (editing) {
-      ["title", "author", "category", "lang", "year", "isbn", "cover", "file"].forEach(function (k) { el[k].value = editing[k] || ""; });
-      el.total.value = editing.total == null ? 1 : editing.total;
-      el.taken.value = editing.taken || 0;
-      lock(true);
-      status.textContent = T.isbnExists;
-      return;
-    }
-    lock(false);
+    editing = null;
+    var same = D.books.filter(function (b) { return clean(b.isbn) === isbn; })[0];
+    if (same) { edit(same); status.textContent = T.isbnExists; return; }
     el.isbn.value = isbn;
     status.textContent = T.searching;
-    lookup(isbn).then(function (b) {
+    lookup(isbn, typed).then(function (b) {
       if (mine !== request) return;
       if (!b) { status.textContent = T.isbnMissing; el.title.focus(); return; }
-      ["title", "author", "year", "cover"].forEach(function (k) { if (b[k]) el[k].value = b[k]; });
+      ["title", "author", "year"].forEach(function (k) { if (b[k]) el[k].value = b[k]; });
+      if (b.cover) el.coverUrl.value = b.cover;
       if (b.lang === "ru" || b.lang === "en" || b.lang === "kk") el.lang.value = b.lang;
       status.textContent = T.isbnFound;
-    }).catch(function () { if (mine === request) status.textContent = T.isbnOffline; });
+    }).catch(function (e) { if (mine === request) status.textContent = T.isbnOffline + (e.message ? " (KazNEB: " + e.message + ")" : ""); });
   };
 
-  /* У существующей книги здесь меняется только количество */
-  function lock(on) {
-    ["title", "author", "category", "lang", "year", "isbn", "cover", "file"].forEach(function (k) { el[k].disabled = on; });
+  /* Заполнить форму данными имеющейся книги */
+  function edit(b) {
+    form.reset();
+    editing = b;
+    ["title", "author", "category", "lang", "year", "isbn", "total", "taken"].forEach(function (k) { el[k].value = b[k]; });
   }
+  function clearForm() { editing = null; form.reset(); document.getElementById("isbn").value = ""; }
+
+  function update(r) { D.books = r.books; draw(); }
+  function showError(err) { status.textContent = window.API.message(err); }
 
   form.onsubmit = function (e) {
     e.preventDefault();
-    var total = Number(el.total.value), taken = Number(el.taken.value), ok;
-    if (taken > total) { status.textContent = T.stockBad; return; }
-    if (editing) ok = S.setCount(editing, total, taken);
-    else {
-      var isbn = clean(el.isbn.value);
-      var twin = isbn && D.books.filter(function (b) { return clean(b.isbn) === isbn; })[0];
-      if (twin) { editing = twin; lock(true); status.textContent = T.isbnExists; return; }
-      var now = new Date();
-      var day = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
-      ok = S.add({
-        id: "u" + now.getTime(), title: el.title.value.trim(), author: el.author.value.trim(), category: el.category.value, lang: el.lang.value,
-        year: el.year.value.trim(), isbn: isbn, cover: el.cover.value.trim(), file: el.file.value.trim(), size: "", views: 0, added: day, total: total, taken: taken
-      });
-    }
-    var title = el.title.value;
-    editing = null; lock(false); form.reset(); document.getElementById("isbn").value = "";
-    status.textContent = ok ? T.saved + ": " + title : T.saveFail;
-    draw();
+    if (Number(el.taken.value) > Number(el.total.value)) { status.textContent = T.stockBad; return; }
+    var file = el.pdfFile.files[0];
+    if (file && file.size > window.SERVER.maxPdfMb * 1048576) { status.textContent = T.tooBig; return; }
+    var data = new FormData(form), title = el.title.value, button = form.querySelector("button");
+    if (editing) data.append("id", editing.id);
+    button.disabled = true;
+    status.textContent = T.saving;
+    window.API.post("book_save", data).then(function (r) {
+      update(r);
+      clearForm();
+      status.textContent = T.saved + ": " + title;
+    }).catch(showError).then(function () { button.disabled = false; });
   };
+  document.getElementById("newBook").onclick = function () { clearForm(); status.textContent = ""; };
 
   function draw() {
     var q = filter.value.trim();
@@ -177,7 +169,7 @@
       return '<li data-id="' + esc(b.id) + '"><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
         '<div class="avail' + (known && !free ? " none" : "") + '">' + (known ? T.available + ": " + free + " " + T.of + " " + b.total : T.stockUnknown) + "</div>" +
         '<div class="row"><button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + '</button><button type="button" class="btn dark" data-do="ret"' + (known && b.taken > 0 ? "" : " disabled") + ">" + T.ret + "</button>" +
-        (S.isExtra(b) ? '<button type="button" class="btn" data-do="del">' + T.del + "</button>" : "") + "</div></li>";
+        '<button type="button" class="btn" data-do="edit">' + T.edit + '</button><button type="button" class="btn" data-do="del">' + T.del + "</button></div></li>";
     }).join("") || "<li>" + T.nothing + "</li>";
   }
   items.onclick = function (e) {
@@ -185,35 +177,22 @@
     if (!action) return;
     var id = e.target.closest("li").getAttribute("data-id");
     var b = D.books.filter(function (x) { return String(x.id) === id; })[0];
-    var ok = true;
-    if (action === "give") ok = S.setCount(b, Number(b.total), (Number(b.taken) || 0) + 1);
-    if (action === "ret") ok = S.setCount(b, Number(b.total), Number(b.taken) - 1);
+    if (action === "edit") { edit(b); status.textContent = T.editing + ": " + b.title; window.scrollTo(0, 0); return; }
     if (action === "del") {
       if (!confirm(T.delAsk + " «" + b.title + "»?")) return;
-      ok = S.remove(b);
-      if (editing === b) { editing = null; lock(false); form.reset(); }
+      window.API.post("book_delete", { id: id }).then(function (r) { if (editing === b) clearForm(); update(r); }).catch(showError);
+      return;
     }
-    if (!ok) status.textContent = T.saveFail;
-    draw();
+    window.API.post("stock", { id: id, delta: action === "give" ? 1 : -1 }).then(update).catch(showError);
   };
   filter.oninput = draw;
-  document.getElementById("download").onclick = function () {
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([S.exportText()], { type: "text/javascript" }));
-    a.download = "added.js";
-    document.body.appendChild(a); a.click(); a.remove();
-  };
-  document.getElementById("reset").onclick = function () {
-    if (confirm(T.resetAsk)) { S.reset(); location.reload(); }
-  };
   document.getElementById("toggleFund").onclick = function () {
     var fund = document.getElementById("fund");
     fund.hidden = !fund.hidden;
     this.setAttribute("aria-expanded", !fund.hidden);
   };
   document.getElementById("logout").onclick = function () {
-    try { sessionStorage.removeItem(SESSION); } catch (e) {}
-    stopCamera().then(function () { location.reload(); });
+    stopCamera().then(function () { return window.API.post("logout"); }).then(function () { location.reload(); });
   };
 
   /* ---------- Сканирование QR-кода и штрихкода ---------- */
@@ -247,27 +226,60 @@
     running = null;
     return current.then(function () { return scanner.stop(); }).catch(function () {}).then(function () { camera(false); });
   }
+  /* Штрихкод читается только горизонтально. Если фото не прочиталось, пробуем его повернуть и уменьшить */
+  function redraw(file, max, turn) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+        var c = document.createElement("canvas"), x = c.getContext("2d");
+        c.width = turn ? h : w;
+        c.height = turn ? w : h;
+        x.translate(c.width / 2, c.height / 2);
+        if (turn) x.rotate(Math.PI / 2);
+        x.drawImage(img, -w / 2, -h / 2, w, h);
+        c.toBlob(function (blob) { blob ? resolve(new File([blob], "scan.jpg", { type: "image/jpeg" })) : reject(); }, "image/jpeg", 0.92);
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+  function scanPhoto(file) {
+    var tries = [[2000, true], [1200, false], [1200, true]];
+    camBtn.disabled = fileInput.disabled = true;
+    function read(f) { return makeScanner().scanFile(f, false); }
+    function attempt(i) {
+      if (i >= tries.length) return Promise.reject();
+      return redraw(file, tries[i][0], tries[i][1]).then(read).catch(function () { return attempt(i + 1); });
+    }
+    function done() { camBtn.disabled = fileInput.disabled = false; }
+    return read(file).catch(function () { return attempt(0); }).then(function (text) { done(); return text; }, function (err) { done(); throw err; });
+  }
   camBtn.onclick = function () {
     var done = false;
     camera(true);
     status.textContent = T.scanAim;
-    running = makeScanner().start({ facingMode: "environment" }, { fps: 10 }, function (text) {
+    running = makeScanner().start({ facingMode: "environment" }, {
+      fps: 10,
+      videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }
+    }, function (text) {
       if (done) return;
       done = true;
       stopCamera().then(function () { useCode(text); });
     }, function () {});
-    running.catch(function () { running = null; camera(false); status.textContent = T.scanNoCamera; });
+    running.catch(function () { running = null; camera(false); status.textContent = window.isSecureContext ? T.scanNoCamera : T.scanHttps; });
   };
   stopBtn.onclick = function () { stopCamera(); status.textContent = ""; };
   fileInput.onchange = function () {
     var file = fileInput.files[0];
     if (!file) return;
     status.textContent = T.searching;
-    makeScanner().scanFile(file, false).then(useCode).catch(function () { status.textContent = T.scanFail; });
+    scanPhoto(file).then(useCode, function () { status.textContent = T.scanFail; });
     fileInput.value = "";
   };
   draw();
   }
 
-  if (authed()) start(); else showLogin();
+  if (window.SERVER.admin) start(); else showLogin();
 })();
