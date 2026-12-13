@@ -39,7 +39,7 @@ window.DATA = {
     { id: "lang",  name: { ru: "Иностранные языки", kk: "Шет тілдері" } }
   ],
 
-  /* КНИГИ. ЗАГЛУШКА: демонстрационный список, замените на свой фонд.
+  /* КНИГИ. Добавляйте через admin.html или вписывайте сюда.
      lang: "kk" | "ru" | "en";  cover: путь к картинке ("img/моя.jpg") или "";
      file: ссылка на PDF ("books/abai.pdf") или "";
      added: дата добавления ГГГГ-ММ-ДД (по ней строятся "Новые книги");
@@ -47,27 +47,6 @@ window.DATA = {
      year, size, isbn можно оставить пустыми.
      total: сколько экземпляров в библиотеке; taken: сколько выдано на руки. */
   books: [
-    { id:1,  total:5, taken:2, title:"Абай жолы", author:"Мұхтар Әуезов", category:"lit", lang:"kk", views:120, added:"2026-09-01", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:2,  total:5, taken:2, title:"Қара сөздер", author:"Абай Құнанбайұлы", category:"lit", lang:"kk", views:115, added:"2026-09-02", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:3,  total:6, taken:0, title:"Көшпенділер", author:"Ілияс Есенберлин", category:"hist", lang:"kk", views:108, added:"2026-09-05", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:4,  total:3, taken:3, title:"Менің атым Қожа", author:"Бердібек Соқпақбаев", category:"lit", lang:"kk", views:102, added:"2026-09-08", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:5,  total:4, taken:2, title:"Тар жол, тайғақ кешу", author:"Сәкен Сейфуллин", category:"hist", lang:"kk", views:96, added:"2026-09-12", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:6,  total:5, taken:0, title:"Ұшқан ұя", author:"Бауыржан Момышұлы", category:"lit", lang:"kk", views:90, added:"2026-09-15", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:7,  total:6, taken:1, title:"Қан мен тер", author:"Әбдіжәміл Нұрпейісов", category:"lit", lang:"kk", views:84, added:"2026-09-20", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:8,  total:3, taken:2, title:"Шұғаның белгісі", author:"Бейімбет Майлин", category:"lit", lang:"kk", views:79, added:"2026-09-25", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:9,  total:4, taken:0, title:"Оян, қазақ!", author:"Міржақып Дулатұлы", category:"lit", lang:"kk", views:73, added:"2026-10-01", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:10,  total:5, taken:1,title:"Педагогика", author:"Мағжан Жұмабаев", category:"edu", lang:"kk", views:70, added:"2026-10-06", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:11,  total:6, taken:2,title:"Информатика (пример учебника)", author:"Автор не указан", category:"it", lang:"ru", views:66, added:"2026-10-12", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:12,  total:3, taken:0,title:"Веб-дизайн (пример учебника)", author:"Автор не указан", category:"it", lang:"ru", views:61, added:"2026-10-18", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:13,  total:4, taken:1,title:"Бухгалтерлік есеп (оқулық үлгісі)", author:"Автор көрсетілмеген", category:"biz", lang:"kk", views:57, added:"2026-10-25", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:14,  total:5, taken:2,title:"Основы права (пример учебника)", author:"Автор не указан", category:"biz", lang:"ru", views:52, added:"2026-11-01", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:15,  total:6, taken:0,title:"Электроснабжение (пример учебника)", author:"Автор не указан", category:"eng", lang:"ru", views:47, added:"2026-11-07", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:16,  total:3, taken:1,title:"Дизайн одежды (пример учебника)", author:"Автор не указан", category:"art", lang:"ru", views:43, added:"2026-11-12", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:17,  total:4, taken:2,title:"Әлеуметтік жұмыс (оқулық үлгісі)", author:"Автор көрсетілмеген", category:"health", lang:"kk", views:38, added:"2026-11-18", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:18,  total:5, taken:0,title:"Экология (пример учебника)", author:"Автор не указан", category:"nat", lang:"ru", views:33, added:"2026-11-22", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:19,  total:6, taken:1,title:"Туризм негіздері (оқулық үлгісі)", author:"Автор көрсетілмеген", category:"serv", lang:"kk", views:29, added:"2026-11-28", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:20,  total:3, taken:2,title:"English for College (sample textbook)", author:"Author not specified", category:"lang", lang:"en", views:24, added:"2026-12-02", year:"", size:"", isbn:"", cover:"", file:"" },
-    { id:21,  total:5, taken:2,title:"Социология (пример учебника)", author:"Автор не указан", category:"soc", lang:"ru", views:19, added:"2026-12-05", year:"", size:"", isbn:"", cover:"", file:"" }
   ],
 
   /* НОВОСТИ с сайта колледжа (заголовки, даты; тексты пересказаны кратко). Русские заголовки: перевод.
