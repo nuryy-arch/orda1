@@ -45,7 +45,7 @@
     var text = L(n.body);
     if (text.length > 110) text = text.slice(0, 110) + "...";
     return '<a class="card news" href="' + url("news-detail.html", { id: n.id }) + '">' +
-      (n.image ? '<img class="thumb" src="' + esc(n.image) + '" alt="" loading="lazy">' : '<div class="thumb ph">' + icon("book") + "</div>") +
+      (n.image ? '<img class="thumb" src="' + esc(n.image) + '" alt="" loading="lazy"' + (n.pos ? ' style="object-position:' + esc(n.pos) + '"' : "") + ">" : '<div class="thumb ph">' + icon("book") + "</div>") +
       '<div class="card-body"><span class="date">' + date(n.date) + "</span><h3>" + esc(L(n.title)) + "</h3><p>" + esc(text) + "</p>" +
       (button ? '<span class="read-more">' + T.readMore + " " + icon("arrow") + "</span>" : "") + "</div></a>";
   }
