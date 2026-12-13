@@ -8,10 +8,15 @@ window.NETWORK = {
 };
 
 (function () {
-  function num(ip) { return ip.split(".").reduce(function (n, part) { return n * 256 + Number(part); }, 0); }
+  function num(ip) { return String(ip).split(".").reduce(function (n, part) { return n * 256 + Number(part); }, 0); }
+  function isV4(ip) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip)); }
   window.NETWORK.allows = function (ip) {
+    /* IPv6-адрес (ipify иногда отдаёт его вместо IPv4) правилами вида a.b.c.d не проверить */
+    if (!isV4(ip)) return false;
     return window.NETWORK.allowedIPs.some(function (rule) {
-      var p = String(rule).trim().split("/"), size = Math.pow(2, 32 - (p[1] === undefined ? 32 : Number(p[1])));
+      var p = String(rule).trim().split("/");
+      if (!isV4(p[0])) return false;
+      var size = Math.pow(2, 32 - (p[1] === undefined ? 32 : Number(p[1])));
       return Math.floor(num(ip) / size) === Math.floor(num(p[0]) / size);
     });
   };

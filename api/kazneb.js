@@ -37,6 +37,7 @@ module.exports = async (req, res) => {
   let d = typed.toUpperCase().replace(/[^0-9X]/g, "");
   d = (d.match(/97[89]\d{10}$/) || [d])[0];
   if (d.length !== 10 && d.length !== 13) return res.status(200).json({ text: "", problem: "" });
+  if (!/^[0-9A-Z-]{1,40}$/.test(typed)) return res.status(200).json({ text: "", problem: "" });
   const same = new RegExp("(?<!\\d)" + d.split("").join("[-‐-– ]?") + "(?!\\d)");
   const stop = Date.now() + 50000; // KazNEB отвечает медленно
   try {

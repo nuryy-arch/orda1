@@ -181,7 +181,7 @@
       }
       if (read) checkNetwork();
       if (read) read.onclick = function () {
-        if (b.file) window.open(b.file, "_blank", "noopener");
+        if (b.file && /^(https?:)?\/\//i.test(b.file)) window.open(b.file, "_blank", "noopener"); else if (b.file) alert(T.badFile || "Ошибка в ссылке на файл книги.");
         else document.getElementById("noFile").hidden = false;
       };
     },
