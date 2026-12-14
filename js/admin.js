@@ -26,8 +26,12 @@
   function select(name, label, list) {
     return "<label>" + label + '<select name="' + name + '">' + list.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
   }
-  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p><p class="note" id="netInfo" style="margin:0 0 24px"></p>' +
-    '<section class="panel"><h2>' + T.addByIsbn + '</h2><div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
+  var TABS = [["give", T.tabGive], ["ret", T.tabRet], ["add", T.tabAdd], ["del", T.tabDel], ["students", T.students]];
+  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p>' +
+    '<div class="row tabs" id="tabs">' + TABS.map(function (t) { return '<button type="button" class="btn" data-tab="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+    '<div class="status" id="status" role="status"></div>' +
+    '<div class="row scan" id="scanRow"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div>' +
+    '<section class="panel" id="addPanel" hidden><h2>' + T.addByIsbn + '</h2><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
     '<form id="bookForm"><div class="fields">' +
       field("title", T.bookTitle + " *", "required") + field("author", T.bookAuthor + " *", "required") +
       select("category", T.category, D.categories.map(function (c) { return [c.id, L(c.name)]; })) +
@@ -35,15 +39,14 @@
       field("year", T.year, 'inputmode="numeric"') + field("isbn", "ISBN") +
       field("total", T.total + " *", 'type="number" min="0" step="1" required', "1") + field("taken", T.taken, 'type="number" min="0" step="1" required', "0") +
       field("coverUrl", T.coverUrl) + field("coverFile", T.coverFile, 'type="file" accept="image/jpeg,image/png,image/webp"') + field("pdfFile", T.pdfFile, 'type="file" accept="application/pdf"') +
-    '</div><button class="btn">' + T.save + '</button></form><div class="status" id="status" role="status"></div></section>' +
-    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn" id="toggleStudents" aria-expanded="false">' + T.students + '</button><button type="button" class="btn" id="newBook">' + T.newBook + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
-    '<section class="panel" id="fund" hidden><h2>' + T.fund + '</h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul>' +
-    "</section>" +
+    '</div><button class="btn">' + T.save + '</button> <button type="button" class="btn dark" id="newBook">' + T.newBook + '</button></form></section>' +
+    '<section class="panel" id="fund" hidden><h2 id="fundTitle"></h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul></section>' +
     '<section class="panel" id="students" hidden><h2>' + T.students + '</h2><p class="lead">' + T.studentsLead + '</p>' +
     '<form id="studentsForm"><textarea name="text" rows="6" placeholder="' + T.importPlaceholder + '" required></textarea>' +
     '<button class="btn">' + T.importBtn + '</button></form><div class="status" id="studentsStatus" role="status"></div>' +
     '<ul class="items" id="studentItems"></ul></section>' +
-    "</div></div>";
+    '<p class="row actions"><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
+    '<p class="note" id="netInfo"></p></div></div>';
 
   var netInfo = document.getElementById("netInfo");
   netInfo.textContent = T.netYourIp + ": " + window.SERVER.ip + ". " + (window.SERVER.inCollege ? T.netListed : T.netNotListed);
@@ -137,35 +140,56 @@
   };
   document.getElementById("newBook").onclick = function () { clearForm(); status.textContent = ""; };
 
+  var tab = "give";
   function draw() {
+    if (tab !== "give" && tab !== "ret" && tab !== "del") return;
     var q = filter.value.trim();
-    items.innerHTML = D.books.filter(function (b) { return !q || A.matches(b, q); }).slice(-50).reverse().map(function (b) {
+    var list = D.books.filter(function (b) {
+      return (tab !== "ret" || Number(b.taken) > 0) && (q ? A.matches(b, q) : tab === "ret");
+    }).slice(0, 30);
+    items.innerHTML = list.map(function (b) {
       var free = S.free(b), known = free !== null;
+      var buttons = tab === "give" ? '<button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + "</button>"
+        : tab === "ret" ? '<button type="button" class="btn dark" data-do="ret">' + T.ret + "</button>"
+        : '<button type="button" class="btn dark" data-do="edit">' + T.edit + '</button>' + '<button type="button" class="btn" data-do="del">' + T.del + "</button>";
       return '<li data-id="' + esc(b.id) + '"><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
         '<div class="avail' + (known && !free ? " none" : "") + '">' + (known ? T.available + ": " + free + " " + T.of + " " + b.total : T.stockUnknown) + "</div>" +
-        '<div class="row"><button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + '</button><button type="button" class="btn dark" data-do="ret"' + (known && b.taken > 0 ? "" : " disabled") + ">" + T.ret + "</button>" +
-        '<button type="button" class="btn" data-do="edit">' + T.edit + '</button><button type="button" class="btn" data-do="del">' + T.del + "</button></div></li>";
-    }).join("") || "<li>" + T.nothing + "</li>";
+        '<div class="row">' + buttons + "</div></li>";
+    }).join("") || "<li>" + (q ? T.nothing : tab === "ret" ? T.noIssued : T.typeBook) + "</li>";
+  }
+  function showTab(name) {
+    tab = name;
+    var list = name === "give" || name === "ret" || name === "del";
+    document.getElementById("addPanel").hidden = name !== "add";
+    document.getElementById("fund").hidden = !list;
+    document.getElementById("students").hidden = name !== "students";
+    document.getElementById("scanRow").hidden = name === "students";
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .btn"), function (b) {
+      var on = b.getAttribute("data-tab") === name;
+      b.classList.toggle("dark", on);
+      b.setAttribute("aria-pressed", on);
+      if (on && list) document.getElementById("fundTitle").textContent = b.textContent;
+    });
+    filter.value = "";
+    status.textContent = "";
+    stopCamera();
+    draw();
   }
   items.onclick = function (e) {
     var action = e.target.getAttribute("data-do");
     if (!action) return;
     var id = e.target.closest("li").getAttribute("data-id");
     var b = D.books.filter(function (x) { return String(x.id) === id; })[0];
-    if (action === "edit") { edit(b); status.textContent = T.editing + ": " + b.title; window.scrollTo(0, 0); return; }
+    var done = { give: T.issued, ret: T.returned, del: T.deleted }[action] + ": " + b.title;
+    if (action === "edit") { showTab("add"); edit(b); status.textContent = T.editing + ": " + b.title; window.scrollTo(0, 0); return; }
     if (action === "del") {
       if (!confirm(T.delAsk + " «" + b.title + "»?")) return;
-      window.API.post("book_delete", { id: id }).then(function (r) { if (editing === b) clearForm(); update(r); }).catch(showError);
+      window.API.post("book_delete", { id: id }).then(function (r) { if (editing === b) clearForm(); update(r); status.textContent = done; }).catch(showError);
       return;
     }
-    window.API.post("stock", { id: id, delta: action === "give" ? 1 : -1 }).then(update).catch(showError);
+    window.API.post("stock", { id: id, delta: action === "give" ? 1 : -1 }).then(function (r) { update(r); status.textContent = done; }).catch(showError);
   };
   filter.oninput = draw;
-  document.getElementById("toggleFund").onclick = function () {
-    var fund = document.getElementById("fund");
-    fund.hidden = !fund.hidden;
-    this.setAttribute("aria-expanded", !fund.hidden);
-  };
   document.getElementById("logout").onclick = function () {
     stopCamera().then(function () { return window.API.post("logout"); }).then(function () { location.reload(); });
   };
@@ -179,13 +203,11 @@
         '<div class="row"><button type="button" class="btn" data-do="delStudent">' + T.del + "</button></div></li>";
     }).join("") || "<li>" + T.noStudents + "</li>";
   }
-  document.getElementById("toggleStudents").onclick = function () {
-    studentsPanel.hidden = !studentsPanel.hidden;
-    this.setAttribute("aria-expanded", !studentsPanel.hidden);
-    if (!studentsPanel.hidden && !students.length) {
+  document.querySelector('[data-tab="students"]').addEventListener("click", function () {
+    if (!students.length) {
       window.API.post("students").then(function (r) { students = r.students; drawStudents(); }).catch(showError);
     }
-  };
+  });
   document.getElementById("studentsForm").onsubmit = function (e) {
     e.preventDefault();
     var button = e.target.querySelector("button");
@@ -225,12 +247,17 @@
     onCode: function (text) {
       var isbn = findIsbn(text);
       if (!isbn) { status.textContent = T.scanNoIsbn + " " + String(text).slice(0, 80); return; }
+      if (tab !== "add") { filter.value = isbn; status.textContent = "ISBN " + isbn; draw(); return; }
       document.getElementById("isbn").value = isbn;
       document.getElementById("isbnForm").requestSubmit();
     }
   });
   function stopCamera() { return scanner.stopCamera(); }
-  draw();
+  document.getElementById("tabs").onclick = function (e) {
+    var name = e.target.getAttribute("data-tab");
+    if (name) showTab(name);
+  };
+  showTab("give");
   }
 
 

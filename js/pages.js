@@ -217,6 +217,7 @@
       var mode = params.get("mode") === "register" ? "register" : (params.get("mode") === "password" ? "password" : "card");
       function box(inner) { wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA">' + inner + "</div>"); }
       function done() { location.href = back ? url("book.html", { id: back }) : url("index.html"); }
+      if (S.admin && !S.user) { location.replace(url("admin.html")); return; }
       if (S.user) {
         box('<h1 class="page-title">' + esc(S.user.name) + "</h1><p>" + esc(S.user.grp) + '</p><a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + '</a><button type="button" class="btn dark" id="out">' + T.logout + "</button>");
         document.getElementById("out").onclick = function () { window.API.post("logout").then(function () { location.href = url("index.html"); }); };
@@ -261,7 +262,12 @@
         (reg ? "" : '<a class="more" href="' + url("login.html", qs) + '">' + T.cardLogin + "</a>"));
       document.getElementById("auth").onsubmit = function (e) {
         e.preventDefault();
-        window.API.post(mode === "password" ? "login" : mode, new FormData(e.target)).then(done).catch(function (err) {
+        var data = new FormData(e.target);
+        /* логин и пароль библиотекаря сразу открывают его страницу */
+        var sent = mode === "password"
+          ? window.API.post("admin_login", data).then(function () { location.href = url("admin.html"); }, function () { return window.API.post("login", data).then(done); })
+          : window.API.post(mode, data).then(done);
+        sent.catch(function (err) {
           document.getElementById("authError").textContent = window.API.message(err);
         });
       };

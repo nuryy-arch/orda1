@@ -280,3 +280,7 @@ label.btn:focus-within{outline:3px solid var(--gold-logo)}
 .login-fields input{height:42px;border:1px solid var(--line);border-radius:4px;padding:0 12px;background:#fff;color:#111}
 .article img{max-height:680px;object-fit:contain}
 #reader video{display:block;width:100%}
+.tabs{margin-bottom:8px}
+#scanRow{margin-bottom:16px}
+#scanRow[hidden]{display:none}
+.login form{margin-top:18px;width:100%}
