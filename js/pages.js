@@ -237,7 +237,16 @@
       var back = params.get("back");
       wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA"><h1 class="page-title">' + T.loginTitle + "</h1><p>" + (A.logged() ? T.loggedIn : T.loginLead) + "</p>" +
         (A.logged() ? '<a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + "</a>" : '<button type="button" class="btn dark" id="google">' + T.google + "</button>") +
-        "<p>" + T.loginNote + "</p></div>");
+        "<p>" + T.loginNote + "</p>" +
+        '<form id="staff"><p><b>' + T.staffLogin + '</b></p><div class="login-fields"><label>' + T.loginName + '<input name="login" autocomplete="username" required></label><label>' + T.password + '<input name="password" type="password" autocomplete="current-password" required></label></div>' +
+        '<button class="btn dark">' + T.login + '</button><div class="status" id="staffError" role="alert"></div></form></div>');
+      document.getElementById("staff").onsubmit = function (e) {
+        e.preventDefault();
+        var el = e.target.elements;
+        if (window.ADMIN.signIn(el.login.value, el.password.value)) { location.href = url("admin.html"); return; }
+        document.getElementById("staffError").textContent = T.loginWrong;
+        el.password.value = "";
+      };
       var g = document.getElementById("google");
       if (g) g.onclick = function () {
         A.store.set("demoUser", "1");

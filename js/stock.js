@@ -16,11 +16,13 @@
   /* Добавленные книги: из файла и из браузера, без повторов */
   var extra = (local.books || []).concat(F.books || []).filter(function (b) {
     var id = String(b.id);
-    if (seen[id] || baseIds.indexOf(id) > -1 || local.removed.indexOf(id) > -1) return false;
+    if (seen[id] || baseIds.indexOf(id) > -1) return false;
     seen[id] = true;
     return true;
   });
-  D.books = D.books.concat(extra);
+  var removed = (F.removed || []).concat(local.removed || []);
+  local.removed = local.removed || [];
+  D.books = D.books.concat(extra).filter(function (b) { return removed.indexOf(String(b.id)) === -1; });
 
   D.books.forEach(function (b) {
     Object.assign(b, (F.stock || {})[b.id], local.stock[b.id]);
@@ -53,6 +55,7 @@
       local.books = local.books.filter(function (x) { return String(x.id) !== id; });
       delete local.stock[id];
       local.removed.push(id);
+      removed.push(id);
       return save();
     },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} },
@@ -61,7 +64,7 @@
       var stock = Object.assign({}, F.stock, local.stock);
       var books = D.books.filter(function (b) { return baseIds.indexOf(String(b.id)) === -1; });
       books.forEach(function (b) { delete stock[b.id]; });
-      return "/* Создано на странице библиотекаря. Положите этот файл в папку js. */\nwindow.ADDED = " + JSON.stringify({ books: books, stock: stock }, null, 2) + ";\n";
+      return "/* Создано на странице библиотекаря. Положите этот файл в папку js. */\nwindow.ADDED = " + JSON.stringify({ books: books, stock: stock, removed: removed.filter(function (v, i) { return removed.indexOf(v) === i; }) }, null, 2) + ";\n";
     }
   };
 })();

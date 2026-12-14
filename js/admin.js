@@ -4,33 +4,6 @@
   var main = document.getElementById("main");
   var CFG = window.ADMIN, SESSION = "ordaAdmin";
 
-  /* SHA-256: пароль в admin-config.js хранится не открытым текстом */
-  function sha256(text) {
-    var bytes = Array.prototype.slice.call(new TextEncoder().encode(text)), bits = bytes.length * 8, i, j;
-    bytes.push(128);
-    while (bytes.length % 64 !== 56) bytes.push(0);
-    for (i = 7; i >= 0; i--) bytes.push(Math.floor(bits / Math.pow(2, i * 8)) & 255);
-    var H = [], K = [], n = 2, found = 0;
-    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
-    while (found < 64) {
-      for (j = 2; j * j <= n && n % j; j++) {}
-      if (j * j > n) { if (found < 8) H.push(frac(Math.sqrt(n))); K.push(frac(Math.cbrt(n))); found++; }
-      n++;
-    }
-    function r(x, k) { return (x >>> k) | (x << (32 - k)); }
-    for (var o = 0; o < bytes.length; o += 64) {
-      var w = [], v = H.slice();
-      for (i = 0; i < 64; i++) {
-        if (i < 16) w[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
-        else w[i] = (w[i - 16] + (r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3)) + w[i - 7] + (r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
-        var t1 = (v[7] + (r(v[4], 6) ^ r(v[4], 11) ^ r(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i]) | 0;
-        var t2 = ((r(v[0], 2) ^ r(v[0], 13) ^ r(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]))) | 0;
-        v.pop(); v.unshift((t1 + t2) | 0); v[4] = (v[4] + t1) | 0;
-      }
-      for (i = 0; i < 8; i++) H[i] = (H[i] + v[i]) | 0;
-    }
-    return H.map(function (x) { return ("00000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
-  }
   function authed() { try { return sessionStorage.getItem(SESSION) === CFG.passwordHash; } catch (e) { return false; } }
 
   /* Окно входа. Пока вход не выполнен, остальная страница не строится */
@@ -41,8 +14,7 @@
     document.getElementById("adminLogin").onsubmit = function (e) {
       e.preventDefault();
       var el = e.target.elements;
-      if (el.login.value.trim() === CFG.login && sha256(el.password.value) === CFG.passwordHash) {
-        try { sessionStorage.setItem(SESSION, CFG.passwordHash); } catch (err) {}
+      if (CFG.signIn(el.login.value, el.password.value)) {
         start();
       } else {
         document.getElementById("loginError").textContent = T.loginWrong;
@@ -60,8 +32,12 @@
   function select(name, label, list) {
     return "<label>" + label + '<select name="' + name + '">' + list.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
   }
-  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p><p class="note" id="netInfo" style="margin:0 0 24px">' + T.netChecking + "</p>" +
-    '<section class="panel"><h2>' + T.addByIsbn + '</h2><div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
+  var TABS = [["give", T.tabGive], ["ret", T.tabRet], ["add", T.tabAdd], ["del", T.tabDel]];
+  main.innerHTML = '<div class="page"><div class="wrap"><h1 class="page-title">' + T.admin + '</h1><p class="lead">' + T.adminLead + '</p>' +
+    '<div class="row tabs" id="tabs">' + TABS.map(function (t) { return '<button type="button" class="btn" data-tab="' + t[0] + '">' + t[1] + "</button>"; }).join("") + "</div>" +
+    '<div class="status" id="status" role="status"></div>' +
+    '<div class="row scan" id="scanRow"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" class="sr"></label><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button></div><div id="reader" hidden></div>' +
+    '<section class="panel" id="addPanel" hidden><h2>' + T.addByIsbn + '</h2><form class="row" id="isbnForm"><input id="isbn" placeholder="ISBN" aria-label="ISBN" autocomplete="off"><button class="btn dark">' + T.find + "</button></form>" +
     '<form id="bookForm"><div class="fields">' +
       field("title", T.bookTitle + " *", "required") + field("author", T.bookAuthor + " *", "required") +
       select("category", T.category, D.categories.map(function (c) { return [c.id, L(c.name)]; })) +
@@ -69,10 +45,10 @@
       field("year", T.year, 'inputmode="numeric"') + field("isbn", "ISBN") +
       field("total", T.total + " *", 'type="number" min="0" step="1" required', "1") + field("taken", T.taken, 'type="number" min="0" step="1" required', "0") +
       field("cover", T.coverUrl) + field("file", T.fileUrl) +
-    '</div><button class="btn">' + T.save + '</button></form><div class="status" id="status" role="status"></div></section>' +
-    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn dark" id="download">' + T.download + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
-    '<section class="panel" id="fund" hidden><h2>' + T.fund + '</h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul>' +
-    '<p class="row" style="margin-top:18px"><button type="button" class="btn" id="reset">' + T.resetLocal + "</button></p></section></div></div>";
+    '</div><button class="btn">' + T.save + '</button></form></section>' +
+    '<section class="panel" id="fund" hidden><h2 id="fundTitle"></h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul></section>' +
+    '<p class="row actions"><button type="button" class="btn dark" id="download">' + T.download + '</button><button type="button" class="btn" id="reset">' + T.resetLocal + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
+    '<p class="note" id="netInfo"></p></div></div>';
 
   var netInfo = document.getElementById("netInfo");
   window.NETWORK.currentIP().then(function (ip) {
@@ -202,22 +178,46 @@
     draw();
   };
 
+  var tab = "give";
   function draw() {
+    if (tab !== "give" && tab !== "ret" && tab !== "del") return;
     var q = filter.value.trim();
-    /* на экране не больше 50 книг, остальные находятся поиском */
-    items.innerHTML = D.books.filter(function (b) { return !q || A.matches(b, q); }).slice(-50).reverse().map(function (b) {
+    var list = D.books.filter(function (b) {
+      return (tab !== "ret" || Number(b.taken) > 0) && (q ? A.matches(b, q) : tab === "ret");
+    }).slice(0, 30);
+    items.innerHTML = list.map(function (b) {
       var free = S.free(b), known = free !== null;
+      var buttons = tab === "give" ? '<button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + "</button>"
+        : tab === "ret" ? '<button type="button" class="btn dark" data-do="ret">' + T.ret + "</button>"
+        : '<button type="button" class="btn" data-do="del">' + T.del + "</button>";
       return '<li data-id="' + esc(b.id) + '"><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
         '<div class="avail' + (known && !free ? " none" : "") + '">' + (known ? T.available + ": " + free + " " + T.of + " " + b.total : T.stockUnknown) + "</div>" +
-        '<div class="row"><button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + '</button><button type="button" class="btn dark" data-do="ret"' + (known && b.taken > 0 ? "" : " disabled") + ">" + T.ret + "</button>" +
-        (S.isExtra(b) ? '<button type="button" class="btn" data-do="del">' + T.del + "</button>" : "") + "</div></li>";
-    }).join("") || "<li>" + T.nothing + "</li>";
+        '<div class="row">' + buttons + "</div></li>";
+    }).join("") || "<li>" + (q ? T.nothing : tab === "ret" ? T.noIssued : T.typeBook) + "</li>";
+  }
+  function showTab(name) {
+    tab = name;
+    var list = name === "give" || name === "ret" || name === "del";
+    document.getElementById("addPanel").hidden = name !== "add";
+    document.getElementById("fund").hidden = !list;
+    document.getElementById("scanRow").hidden = name === "students";
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .btn"), function (b) {
+      var on = b.getAttribute("data-tab") === name;
+      b.classList.toggle("dark", on);
+      b.setAttribute("aria-pressed", on);
+      if (on && list) document.getElementById("fundTitle").textContent = b.textContent;
+    });
+    filter.value = "";
+    status.textContent = "";
+    stopCamera();
+    draw();
   }
   items.onclick = function (e) {
     var action = e.target.getAttribute("data-do");
     if (!action) return;
     var id = e.target.closest("li").getAttribute("data-id");
     var b = D.books.filter(function (x) { return String(x.id) === id; })[0];
+    var done = { give: T.issued, ret: T.returned, del: T.deleted }[action] + ": " + b.title;
     var ok = true;
     if (action === "give") ok = S.setCount(b, Number(b.total), (Number(b.taken) || 0) + 1);
     if (action === "ret") ok = S.setCount(b, Number(b.total), Number(b.taken) - 1);
@@ -226,7 +226,7 @@
       ok = S.remove(b);
       if (editing === b) { editing = null; lock(false); form.reset(); }
     }
-    if (!ok) status.textContent = T.saveFail;
+    status.textContent = ok ? done : T.saveFail;
     draw();
   };
   filter.oninput = draw;
@@ -238,11 +238,6 @@
   };
   document.getElementById("reset").onclick = function () {
     if (confirm(T.resetAsk)) { S.reset(); location.reload(); }
-  };
-  document.getElementById("toggleFund").onclick = function () {
-    var fund = document.getElementById("fund");
-    fund.hidden = !fund.hidden;
-    this.setAttribute("aria-expanded", !fund.hidden);
   };
   document.getElementById("logout").onclick = function () {
     try { sessionStorage.removeItem(SESSION); } catch (e) {}
@@ -269,7 +264,8 @@
   function useCode(text) {
     var isbn = findIsbn(text);
     if (!isbn) { status.textContent = T.scanNoIsbn + " " + String(text).slice(0, 80); return; }
-    document.getElementById("isbn").value = isbn;
+    if (tab !== "add") { filter.value = isbn; status.textContent = "ISBN " + isbn; draw(); return; }
+      document.getElementById("isbn").value = isbn;
     document.getElementById("isbnForm").requestSubmit();
   }
   /* Читает коды из части изображения. Возвращает текст (сначала тот, где есть ISBN) или "" */
@@ -350,7 +346,11 @@
     }).catch(function (e) { status.textContent = T.scanFail + " (" + (e && e.message || e) + ")"; });
     fileInput.value = "";
   };
-  draw();
+  document.getElementById("tabs").onclick = function (e) {
+    var name = e.target.getAttribute("data-tab");
+    if (name) showTab(name);
+  };
+  showTab("give");
   }
 
   if (authed()) start(); else showLogin();
