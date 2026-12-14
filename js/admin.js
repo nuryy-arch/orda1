@@ -36,9 +36,14 @@
       field("total", T.total + " *", 'type="number" min="0" step="1" required', "1") + field("taken", T.taken, 'type="number" min="0" step="1" required', "0") +
       field("coverUrl", T.coverUrl) + field("coverFile", T.coverFile, 'type="file" accept="image/jpeg,image/png,image/webp"') + field("pdfFile", T.pdfFile, 'type="file" accept="application/pdf"') +
     '</div><button class="btn">' + T.save + '</button></form><div class="status" id="status" role="status"></div></section>' +
-    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn" id="newBook">' + T.newBook + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
+    '<p class="row actions"><button type="button" class="btn dark" id="toggleFund" aria-expanded="false">' + T.fund + '</button><button type="button" class="btn" id="toggleStudents" aria-expanded="false">' + T.students + '</button><button type="button" class="btn" id="newBook">' + T.newBook + '</button><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
     '<section class="panel" id="fund" hidden><h2>' + T.fund + '</h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul>' +
-    "</section></div></div>";
+    "</section>" +
+    '<section class="panel" id="students" hidden><h2>' + T.students + '</h2><p class="lead">' + T.studentsLead + '</p>' +
+    '<form id="studentsForm"><textarea name="text" rows="6" placeholder="' + T.importPlaceholder + '" required></textarea>' +
+    '<button class="btn">' + T.importBtn + '</button></form><div class="status" id="studentsStatus" role="status"></div>' +
+    '<ul class="items" id="studentItems"></ul></section>' +
+    "</div></div>";
 
   var netInfo = document.getElementById("netInfo");
   netInfo.textContent = T.netYourIp + ": " + window.SERVER.ip + ". " + (window.SERVER.inCollege ? T.netListed : T.netNotListed);
@@ -162,13 +167,42 @@
     stopCamera().then(function () { return window.API.post("logout"); }).then(function () { location.reload(); });
   };
 
+  /* ---------- Студенты: массовое добавление и список для удаления ---------- */
+  var studentsPanel = document.getElementById("students"), studentItems = document.getElementById("studentItems"), studentsStatus = document.getElementById("studentsStatus");
+  var students = [];
+  function drawStudents() {
+    studentItems.innerHTML = students.map(function (u) {
+      return '<li data-id="' + esc(u.id) + '"><div><b>' + esc(u.name) + "</b><small>" + esc(u.grp) + " · " + esc(u.card) + "</small></div>" +
+        '<div class="row"><button type="button" class="btn" data-do="delStudent">' + T.del + "</button></div></li>";
+    }).join("") || "<li>" + T.noStudents + "</li>";
+  }
+  document.getElementById("toggleStudents").onclick = function () {
+    studentsPanel.hidden = !studentsPanel.hidden;
+    this.setAttribute("aria-expanded", !studentsPanel.hidden);
+    if (!studentsPanel.hidden && !students.length) {
+      window.API.post("students").then(function (r) { students = r.students; drawStudents(); }).catch(showError);
+    }
+  };
+  document.getElementById("studentsForm").onsubmit = function (e) {
+    e.preventDefault();
+    var button = e.target.querySelector("button");
+    button.disabled = true;
+    window.API.post("students_import", new FormData(e.target)).then(function (r) {
+      students = r.students;
+      drawStudents();
+      studentsStatus.textContent = T.studentsAdded + ": " + r.added + (r.skipped.length ? ". " + T.studentsSkipped + ": " + r.skipped.length : "");
+      if (!r.skipped.length) e.target.reset();
+    }).catch(showError).then(function () { button.disabled = false; });
+  };
+  studentItems.onclick = function (e) {
+    if (e.target.getAttribute("data-do") !== "delStudent") return;
+    var li = e.target.closest("li"), id = li.getAttribute("data-id"), u = students.filter(function (x) { return String(x.id) === id; })[0];
+    if (!u || !confirm(T.delStudentAsk + " «" + u.name + "»?")) return;
+    window.API.post("student_delete", { id: id }).then(function (r) { students = r.students; drawStudents(); }).catch(showError);
+  };
+
   /* ---------- Сканирование QR-кода и штрихкода (ZXing) ---------- */
   var reader = document.getElementById("reader"), camBtn = document.getElementById("scanCam"), stopBtn = document.getElementById("scanStop"), fileInput = document.getElementById("scanFile");
-  var stream = null, session = 0, canvas = document.createElement("canvas");
-
-  ZXingWASM.prepareZXingModule({ overrides: { locateFile: function (path, prefix) {
-    return /\.wasm$/.test(path) ? "js/vendor/" + path : prefix + path;
-  } } });
 
   /* ISBN из текста кода: ISBN-13 (978/979) или ISBN-10, в том числе внутри ссылки */
   function findIsbn(text) {
@@ -179,92 +213,23 @@
     }
     return "";
   }
-  function useCode(text) {
-    var isbn = findIsbn(text);
-    if (!isbn) { status.textContent = T.scanNoIsbn + " " + String(text).slice(0, 80); return; }
-    document.getElementById("isbn").value = isbn;
-    document.getElementById("isbnForm").requestSubmit();
-  }
-  /* Читает коды из части изображения. Возвращает текст (сначала тот, где есть ISBN) или "" */
-  function decode(source, width, height, crop, maxSide) {
-    var sw = width * crop, sh = height * crop, k = Math.min(1, maxSide / Math.max(sw, sh));
-    canvas.width = Math.round(sw * k);
-    canvas.height = Math.round(sh * k);
-    var ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(source, (width - sw) / 2, (height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
-    var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return ZXingWASM.readBarcodes(image, { formats: ["EAN13", "QRCode"], tryHarder: true, tryRotate: true, tryInvert: true, maxNumberOfSymbols: 4 }).then(function (found) {
-      var texts = found.filter(function (r) { return r.isValid; }).map(function (r) { return r.text; });
-      return texts.filter(findIsbn)[0] || texts[0] || "";
-    });
-  }
-  function camera(on) { reader.hidden = !on; stopBtn.hidden = !on; camBtn.disabled = on; fileInput.disabled = on; }
-  function stopCamera() {
-    session++;
-    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-    stream = null;
-    reader.textContent = "";
-    camera(false);
-    return Promise.resolve();
-  }
-  camBtn.onclick = function () {
-    var mine = ++session, video = document.createElement("video"), frame = 0;
-    function failed() { if (mine !== session) return; stopCamera(); status.textContent = T.scanNoCamera; }
-    camera(true);
-    status.textContent = T.scanAim;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { failed(); return; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(function (s) {
-      if (mine !== session) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      stream = s;
-      var track = s.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
-      if (can.focusMode && can.focusMode.indexOf("continuous") > -1) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function () {});
-      if (can.zoom && can.zoom.max >= 2) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(function () {});
-      video.muted = true;
-      video.setAttribute("playsinline", "");
-      video.srcObject = s;
-      reader.appendChild(video);
-      return video.play().then(next);
-    }).catch(failed);
-    function next() {
-      if (mine !== session) return;
-      if (!video.videoWidth) { setTimeout(next, 100); return; }
-      /* состояние на экране: по нему видно, идёт ли распознавание */
-      status.textContent = T.scanAim + " 15–25 см. [" + video.videoWidth + "×" + video.videoHeight + " · " + (frame + 1) + "]";
-      /* по очереди весь кадр и увеличенная середина */
-      decode(video, video.videoWidth, video.videoHeight, frame++ % 2 ? 0.6 : 1, 1600).then(function (text) {
-        if (mine !== session) return;
-        if (!text) { setTimeout(next, 80); return; }
-        stopCamera();
-        useCode(text);
-      }).catch(function (e) {
-        if (mine !== session) return;
-        stopCamera();
-        status.textContent = T.scanFail + " (" + (e && e.message || e) + ")";
-      });
+  var scanner = window.SCAN.attach({
+    reader: reader, camBtn: camBtn, stopBtn: stopBtn, fileInput: fileInput,
+    formats: ["EAN13", "QRCode"],
+    setStatus: function (s) { status.textContent = s; },
+    aimText: T.scanAim, noCameraText: T.scanNoCamera, failText: T.scanFail, searchText: T.searching,
+    pick: function (texts) { return texts.filter(findIsbn)[0] || texts[0] || ""; },
+    onCode: function (text) {
+      var isbn = findIsbn(text);
+      if (!isbn) { status.textContent = T.scanNoIsbn + " " + String(text).slice(0, 80); return; }
+      document.getElementById("isbn").value = isbn;
+      document.getElementById("isbnForm").requestSubmit();
     }
-  };
-  stopBtn.onclick = function () { stopCamera(); status.textContent = ""; };
-  /* Фото пробуем в разных размерах и с увеличенной серединой */
-  function decodePhoto(file) {
-    var url = URL.createObjectURL(file), img = new Image();
-    var tries = [[1, 1600], [1, 3000], [1, 900], [0.6, 1600], [0.35, 1600], [1, 500]];
-    return new Promise(function (ok, fail) { img.onload = ok; img.onerror = fail; img.src = url; }).then(function step(_, i) {
-      i = i || 0;
-      if (i >= tries.length) return "";
-      return decode(img, img.naturalWidth, img.naturalHeight, tries[i][0], tries[i][1]).then(function (text) { return text || step(null, i + 1); });
-    }).finally(function () { URL.revokeObjectURL(url); });
-  }
-  fileInput.onchange = function () {
-    var file = fileInput.files[0];
-    if (!file) return;
-    status.textContent = T.searching;
-    decodePhoto(file).then(function (text) {
-      if (text) useCode(text); else status.textContent = T.scanFail;
-    }).catch(function (e) { status.textContent = T.scanFail + " (" + (e && e.message || e) + ")"; });
-    fileInput.value = "";
-  };
+  });
+  function stopCamera() { return scanner.stopCamera(); }
   draw();
   }
+
 
   if (window.SERVER.admin) start(); else showLogin();
 })();

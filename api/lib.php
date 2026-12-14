@@ -33,7 +33,11 @@ function db(): PDO {
         views INTEGER NOT NULL DEFAULT 0, added TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT, login TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-        grp TEXT NOT NULL, password TEXT NOT NULL, created TEXT NOT NULL)');
+        grp TEXT NOT NULL, password TEXT NOT NULL, created TEXT NOT NULL,
+        card TEXT UNIQUE DEFAULT NULL)');
+    /* на случай обновления с прежней версии базы, где колонки card ещё нет */
+    $cols = $db->query("PRAGMA table_info(users)")->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('card', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN card TEXT UNIQUE DEFAULT NULL');
     $db->exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, first TEXT NOT NULL, last TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, time INTEGER NOT NULL)');
     return $db;

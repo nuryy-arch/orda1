@@ -103,7 +103,18 @@ case 'register':
 case 'login':
     check_attempts(input('login', 40));
     $u = query('SELECT id, password FROM users WHERE login = ?', [strtolower(input('login', 40))])->fetch();
-    if (!$u || !password_verify((string)($_POST['password'] ?? ''), $u['password'])) { note_attempt(input('login', 40)); fail(401, 'wrong'); }
+    if (!$u || $u['password'] === '' || !password_verify((string)($_POST['password'] ?? ''), $u['password'])) { note_attempt(input('login', 40)); fail(401, 'wrong'); }
+    session_regenerate_id(true);
+    $_SESSION['user'] = (int)$u['id'];
+    reply();
+
+case 'card_login':
+    // Вход студента по штрихкоду студенческого билета, без пароля.
+    $card = input('card', 60);
+    if ($card === '') fail(422, 'fields');
+    check_attempts('card:' . $card);
+    $u = query('SELECT id FROM users WHERE card = ?', [$card])->fetch();
+    if (!$u) { note_attempt('card:' . $card); fail(401, 'cardUnknown'); }
     session_regenerate_id(true);
     $_SESSION['user'] = (int)$u['id'];
     reply();
@@ -193,5 +204,32 @@ case 'book_delete':
         query('DELETE FROM books WHERE id = ?', [$old['id']]);
     }
     reply(['books' => all_books()]);
+
+case 'students':
+    reply(['students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
+
+case 'students_import':
+    // По одному студенту в строке: ФИО;группа;штрихкод (разделитель - точка с запятой или табуляция)
+    $lines = preg_split('/\r\n|\r|\n/', (string)($_POST['text'] ?? ''));
+    $added = 0; $skipped = [];
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line === '') continue;
+        $parts = array_map('trim', preg_split('/[;\t]/', $line));
+        if (count($parts) < 3 || $parts[0] === '' || $parts[1] === '' || $parts[2] === '') { $skipped[] = $line; continue; }
+        [$name, $grp, $card] = [mb_substr_safe($parts[0], 80), mb_substr_safe($parts[1], 40), mb_substr_safe($parts[2], 60)];
+        if (!preg_match('/^[0-9A-Za-z-]{3,60}$/', $card)) { $skipped[] = $line; continue; }
+        if (query('SELECT 1 FROM users WHERE card = ?', [$card])->fetch()) { $skipped[] = $line; continue; }
+        $login = 'card-' . $card;
+        if (query('SELECT 1 FROM users WHERE login = ?', [$login])->fetch()) { $skipped[] = $line; continue; }
+        query('INSERT INTO users (login, name, grp, password, card, created) VALUES (?,?,?,?,?,?)',
+            [$login, $name, $grp, '', $card, date('Y-m-d')]);
+        $added++;
+    }
+    reply(['added' => $added, 'skipped' => $skipped, 'students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
+
+case 'student_delete':
+    query('DELETE FROM users WHERE id = ? AND card IS NOT NULL', [(int)input('id')]);
+    reply(['students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
 }
 fail(404, 'action');

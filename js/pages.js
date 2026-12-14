@@ -213,7 +213,8 @@
     },
 
     login: function () {
-      var S = window.SERVER, back = params.get("back"), mode = params.get("mode") === "register" ? "register" : "login";
+      var S = window.SERVER, back = params.get("back");
+      var mode = params.get("mode") === "register" ? "register" : (params.get("mode") === "password" ? "password" : "card");
       function box(inner) { wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA">' + inner + "</div>"); }
       function done() { location.href = back ? url("book.html", { id: back }) : url("index.html"); }
       if (S.user) {
@@ -222,6 +223,33 @@
         return;
       }
       function field(name, label, attrs) { return "<label>" + label + '<input name="' + name + '" required ' + (attrs || "") + "></label>"; }
+      var qs = back ? { back: back } : {};
+
+      /* Вход по штрихкоду студенческого (по умолчанию) */
+      if (mode === "card") {
+        box('<h1 class="page-title">' + T.cardLogin + "</h1><p>" + T.cardLoginLead + '</p>' +
+          '<div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" capture="environment" hidden></label></div>' +
+          '<div id="reader" hidden></div><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button>' +
+          '<div class="status" id="authError" role="alert"></div>' +
+          '<a class="more" href="' + url("login.html", Object.assign({ mode: "password" }, qs)) + '">' + T.orEnterPassword + "</a>");
+        var authError = document.getElementById("authError");
+        window.SCAN.attach({
+          reader: document.getElementById("reader"), camBtn: document.getElementById("scanCam"),
+          stopBtn: document.getElementById("scanStop"), fileInput: document.getElementById("scanFile"),
+          formats: ["Code128", "EAN13", "QRCode"],
+          setStatus: function (s) { authError.textContent = s; },
+          aimText: T.scanAim, noCameraText: T.scanNoCamera, failText: T.scanFail, searchText: T.searching,
+          pick: function (texts) { return texts[0] || ""; },
+          onCode: function (text) {
+            authError.textContent = T.searching;
+            window.API.post("card_login", { card: text.replace(/[^0-9A-Za-z-]/g, "") }).then(done).catch(function (err) {
+              authError.textContent = window.API.message(err);
+            });
+          }
+        });
+        return;
+      }
+
       var reg = mode === "register";
       if (reg && !S.inCollege) return box('<h1 class="page-title">' + T.register + "</h1><p>" + T.regOutside + '</p><a class="more" href="' + url("login.html") + '">' + T.login + "</a>");
       box('<h1 class="page-title">' + (reg ? T.register : T.loginTitle) + "</h1><p>" + T.loginLead + '</p><form id="auth"><div class="login-fields">' +
@@ -229,10 +257,11 @@
         field("login", T.loginName, 'maxlength="40" autocomplete="username"' + (reg ? ' pattern="[A-Za-z0-9._\\-]{3,40}" title="' + T.loginRule + '"' : "")) +
         field("password", T.password, 'type="password" ' + (reg ? 'minlength="6" autocomplete="new-password"' : 'autocomplete="current-password"')) +
         '</div><button class="btn dark">' + (reg ? T.register : T.login) + '</button><div class="status" id="authError" role="alert"></div></form>' +
-        '<a class="more" href="' + url("login.html", Object.assign(reg ? {} : { mode: "register" }, back ? { back: back } : {})) + '">' + (reg ? T.haveAccount : T.register) + "</a>");
+        '<a class="more" href="' + url("login.html", Object.assign(reg ? { mode: "password" } : { mode: "register" }, qs)) + '">' + (reg ? T.haveAccount : T.register) + "</a>" +
+        (reg ? "" : '<a class="more" href="' + url("login.html", qs) + '">' + T.cardLogin + "</a>"));
       document.getElementById("auth").onsubmit = function (e) {
         e.preventDefault();
-        window.API.post(mode, new FormData(e.target)).then(done).catch(function (err) {
+        window.API.post(mode === "password" ? "login" : mode, new FormData(e.target)).then(done).catch(function (err) {
           document.getElementById("authError").textContent = window.API.message(err);
         });
       };
