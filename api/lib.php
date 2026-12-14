@@ -40,7 +40,23 @@ function db(): PDO {
     if (!in_array('card', $cols, true)) $db->exec('ALTER TABLE users ADD COLUMN card TEXT UNIQUE DEFAULT NULL');
     $db->exec('CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, first TEXT NOT NULL, last TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, time INTEGER NOT NULL)');
+    seed_catalog($db);
     return $db;
+}
+
+// Один раз загружает каталог РАБИС (api/catalog.json). Удалённые потом книги не возвращаются.
+function seed_catalog(PDO $db): void {
+    $file = __DIR__ . '/catalog.json';
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 1 || !is_file($file)) return;
+    $rows = json_decode(file_get_contents($file), true);
+    if (!is_array($rows)) return;
+    $db->exec('BEGIN IMMEDIATE');
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 1) {
+        $st = $db->prepare('INSERT INTO books (title, author, category, lang, year, isbn, total, added) VALUES (?,?,?,?,?,?,?,?)');
+        foreach ($rows as $r) $st->execute($r);
+        $db->exec('PRAGMA user_version = 1');
+    }
+    $db->exec('COMMIT');
 }
 
 function query(string $sql, array $args = []): PDOStatement {

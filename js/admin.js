@@ -92,7 +92,10 @@
     if (isbn.length !== 10 && isbn.length !== 13) { status.textContent = T.isbnBad; return; }
     form.reset();
     editing = null;
-    var same = D.books.filter(function (b) { return clean(b.isbn) === isbn; })[0];
+    var same = D.books.filter(function (b) {
+      var have = clean(b.isbn);
+      return have === isbn || (isbn.length === 10 && have.length === 13 && have.indexOf("978" + isbn.slice(0, 9)) === 0);
+    })[0];
     if (same) { edit(same); status.textContent = T.isbnExists; return; }
     el.isbn.value = isbn;
     status.textContent = T.searching;
@@ -136,7 +139,7 @@
 
   function draw() {
     var q = filter.value.trim();
-    items.innerHTML = D.books.filter(function (b) { return !q || A.matches(b, q); }).map(function (b) {
+    items.innerHTML = D.books.filter(function (b) { return !q || A.matches(b, q); }).slice(-50).reverse().map(function (b) {
       var free = S.free(b), known = free !== null;
       return '<li data-id="' + esc(b.id) + '"><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
         '<div class="avail' + (known && !free ? " none" : "") + '">' + (known ? T.available + ": " + free + " " + T.of + " " + b.total : T.stockUnknown) + "</div>" +

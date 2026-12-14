@@ -140,6 +140,7 @@
   function matches(b, q) {
     var hay = norm([b.title, b.author, b.isbn, catName(b.category)].join(" "));
     var digits = String(q).replace(/[\s-]/g, "");
+    if (/^\d{9}[\dxX]$/.test(digits) && String(b.isbn || "").indexOf("978" + digits.slice(0, 9)) === 0) return true;
     if (/^\d{9}[\dxX]$|^\d{13}$/.test(digits) && String(b.isbn || "").replace(/[\s-]/g, "").toLowerCase() === digits.toLowerCase()) return true;
     return norm(q).split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
   }

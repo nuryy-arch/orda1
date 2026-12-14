@@ -167,7 +167,7 @@ case 'book_save':
     if ($b['title'] === '' || $b['author'] === '' || !preg_match('/^[a-z]{1,20}$/', $b['category'])
         || !in_array($b['lang'], ['kk', 'ru', 'en'], true) || $total === false || $taken === false
         || $total < 0 || $taken < 0 || $taken > $total) fail(422, 'fields');
-    if ($b['isbn'] !== '' && query('SELECT 1 FROM books WHERE isbn = ? AND id <> ?', [$b['isbn'], $id])->fetch()) fail(409, 'isbnExists');
+    if ($b['isbn'] !== '' && $b['isbn'] !== ($old['isbn'] ?? '') && query('SELECT 1 FROM books WHERE isbn = ? AND id <> ?', [$b['isbn'], $id])->fetch()) fail(409, 'isbnExists');
 
     $cover = $old['cover'] ?? '';
     $url = input('coverUrl', 500);
