@@ -61,12 +61,12 @@
         "<a" + act("news") + ' href="' + url("news.html") + '">' + T.news + "</a>" +
         "<a" + act("e-libraries") + ' href="' + url("e-libraries.html") + '">' + T.elib + "</a>" +
         '<a class="mobile-only" href="' + url("search.html") + '">' + T.search + "</a>" +
-        '<a class="mobile-only" href="' + url("login.html") + '">' + (logged() ? T.logout : T.login) + "</a>" +
+        '<a class="mobile-only" href="' + url("login.html") + '">' + (logged() ? server.user.name.split(" ")[0] : T.login) + "</a>" +
       "</nav>" +
       '<div class="tools">' +
         '<a class="icon-btn" href="' + url("search.html") + '" aria-label="' + T.search + '">' + icon("search") + "</a>" +
         '<button type="button" class="lang-btn" id="langBtn">' + (lang === "ru" ? "Қаз" : "Рус") + "</button>" +
-        '<a class="btn dark login-link" href="' + url("login.html") + '">' + (logged() ? T.logout : T.login) + "</a>" +
+        '<a class="btn dark login-link" href="' + url("login.html") + '">' + (logged() ? server.user.name.split(" ")[0] : T.login) + "</a>" +
         '<button type="button" class="icon-btn burger" id="burger" aria-label="' + T.menu + '" aria-expanded="false">' + icon("menu") + "</button>" +
       "</div></div></header>";
 
@@ -195,5 +195,12 @@
   /* На странице библиотекаря нет подвала и помощника */
   if (page === "admin") Array.prototype.forEach.call(document.querySelectorAll(".footer,.fab,.chat"), function (el) { el.remove(); });
 
-  window.APP = { D: D, T: T, lang: lang, params: params, esc: esc, L: L, url: url, icon: icon, store: store, logged: logged, matches: matches, norm: norm, catName: catName, ABOUT: ABOUT };
+  /* Картинка QR-кода (библиотека qrcode-generator) */
+  function qr(text) {
+    var q = window.qrcode(0, "M");
+    q.addData(text);
+    q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  }
+  window.APP = { qr: qr, D: D, T: T, lang: lang, params: params, esc: esc, L: L, url: url, icon: icon, store: store, logged: logged, matches: matches, norm: norm, catName: catName, ABOUT: ABOUT };
 })();

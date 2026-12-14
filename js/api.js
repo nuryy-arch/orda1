@@ -19,7 +19,7 @@
     /* Понятный текст ошибки */
     message: function (err) {
       var T = window.APP.T;
-      var map = { wrong: T.loginWrong, cardUnknown: T.cardUnknown, network: T.netOutside, isbnExists: T.isbnExists, tooBig: T.tooBig, fileType: T.fileType, fields: T.fields, loginTaken: T.loginTaken, tooMany: T.tooMany };
+      var map = { wrong: T.loginWrong, cardUnknown: T.cardUnknown, network: T.netOutside, isbnExists: T.isbnExists, tooBig: T.tooBig, fileType: T.fileType, fields: T.fields, loginTaken: T.loginTaken, tooMany: T.tooMany, noReader: T.noReader, noCopies: T.noCopies, alreadyHas: T.alreadyHas, badRequest: T.badRequest, hasLoans: T.hasLoans, login: T.needLogin };
       return map[err.message] || T.serverError;
     }
   };

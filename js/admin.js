@@ -40,10 +40,13 @@
       field("total", T.total + " *", 'type="number" min="0" step="1" required', "1") + field("taken", T.taken, 'type="number" min="0" step="1" required', "0") +
       field("coverUrl", T.coverUrl) + field("coverFile", T.coverFile, 'type="file" accept="image/jpeg,image/png,image/webp"') + field("pdfFile", T.pdfFile, 'type="file" accept="application/pdf"') +
     '</div><button class="btn">' + T.save + '</button> <button type="button" class="btn dark" id="newBook">' + T.newBook + '</button></form></section>' +
-    '<section class="panel" id="fund" hidden><h2 id="fundTitle"></h2><input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul></section>' +
+    '<div class="note" id="borrower" hidden></div>' +
+    '<section class="panel" id="fund" hidden><h2 id="fundTitle"></h2><p id="giveHint">' + T.giveHint + "</p>" +
+    '<input type="search" id="filter" placeholder="' + T.query + '" aria-label="' + T.query + '"><ul class="items" id="items"></ul></section>' +
     '<section class="panel" id="students" hidden><h2>' + T.students + '</h2><p class="lead">' + T.studentsLead + '</p>' +
     '<form id="studentsForm"><textarea name="text" rows="6" placeholder="' + T.importPlaceholder + '" required></textarea>' +
     '<button class="btn">' + T.importBtn + '</button></form><div class="status" id="studentsStatus" role="status"></div>' +
+    '<div id="cardsBox" hidden><p class="note">' + T.cardsNote + '</p><p class="row"><button type="button" class="btn dark" id="printCards">' + T.printCards + '</button><button type="button" class="btn" id="saveCsv">' + T.saveCsv + '</button></p><div id="cards"></div></div>' +
     '<ul class="items" id="studentItems"></ul></section>' +
     '<p class="row actions"><button type="button" class="btn" id="logout">' + T.logout + '</button></p>' +
     '<p class="note" id="netInfo"></p></div></div>';
@@ -141,21 +144,72 @@
   document.getElementById("newBook").onclick = function () { clearForm(); status.textContent = ""; };
 
   var tab = "give";
+  var borrower = null;   /* участник, чей QR отсканирован */
+  var loans = [];        /* книги, записанные за участниками */
+  function bookById(id) { return D.books.filter(function (x) { return String(x.id) === String(id); })[0]; }
+  function bookRow(b, info, buttons, attrs) {
+    return '<li data-id="' + esc(b.id) + '"' + (attrs || "") + '><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
+      info + '<div class="row">' + buttons + "</div></li>";
+  }
   function draw() {
     if (tab !== "give" && tab !== "ret" && tab !== "del") return;
-    var q = filter.value.trim();
-    var list = D.books.filter(function (b) {
-      return (tab !== "ret" || Number(b.taken) > 0) && (q ? A.matches(b, q) : tab === "ret");
-    }).slice(0, 30);
-    items.innerHTML = list.map(function (b) {
-      var free = S.free(b), known = free !== null;
-      var buttons = tab === "give" ? '<button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + "</button>"
-        : tab === "ret" ? '<button type="button" class="btn dark" data-do="ret">' + T.ret + "</button>"
-        : '<button type="button" class="btn dark" data-do="edit">' + T.edit + '</button>' + '<button type="button" class="btn" data-do="del">' + T.del + "</button>";
-      return '<li data-id="' + esc(b.id) + '"><div><a href="' + A.url("book.html", { id: b.id }) + '"><b>' + esc(b.title) + "</b></a><small>" + esc(b.author) + (b.isbn ? " · ISBN " + esc(b.isbn) : "") + "</small></div>" +
-        '<div class="avail' + (known && !free ? " none" : "") + '">' + (known ? T.available + ": " + free + " " + T.of + " " + b.total : T.stockUnknown) + "</div>" +
-        '<div class="row">' + buttons + "</div></li>";
-    }).join("") || "<li>" + (q ? T.nothing : tab === "ret" ? T.noIssued : T.typeBook) + "</li>";
+    var q = filter.value.trim(), rows = [];
+    if (tab === "ret") {
+      var words = A.norm(q).split(/\s+/);
+      loans.forEach(function (l) {
+        var b = bookById(l.book);
+        if (!b || (borrower && String(l.user) !== String(borrower.id))) return;
+        var who = A.norm(l.name + " " + l.grp);
+        if (q && !A.matches(b, q) && !words.every(function (w) { return who.indexOf(w) > -1; })) return;
+        rows.push(bookRow(b, "<div><b>" + esc(l.name) + "</b><small>" + esc(l.grp) + " · " + esc(l.date) + "</small></div>",
+          '<button type="button" class="btn dark" data-do="ret">' + T.ret + "</button>", ' data-loan="' + esc(l.id) + '"'));
+      });
+      if (!borrower) D.books.forEach(function (b) {
+        var anon = b.taken - loans.filter(function (l) { return String(l.book) === String(b.id); }).length;
+        if (anon > 0 && (!q || A.matches(b, q))) rows.push(bookRow(b, "<div>" + T.issued + ": " + anon + "</div>", '<button type="button" class="btn dark" data-do="ret">' + T.ret + "</button>"));
+      });
+    } else {
+      D.books.filter(function (b) { return q && A.matches(b, q); }).slice(0, 30).forEach(function (b) {
+        var free = S.free(b);
+        rows.push(bookRow(b, '<div class="avail' + (free ? "" : " none") + '">' + T.available + ": " + free + " " + T.of + " " + b.total + "</div>",
+          tab === "give" ? '<button type="button" class="btn" data-do="give"' + (free ? "" : " disabled") + ">" + T.give + "</button>"
+            : '<button type="button" class="btn dark" data-do="edit">' + T.edit + '</button><button type="button" class="btn" data-do="del">' + T.del + "</button>"));
+      });
+    }
+    items.innerHTML = rows.slice(0, 50).join("") || "<li>" + (q ? T.nothing : tab === "ret" ? T.noIssued : T.typeBook) + "</li>";
+  }
+  function loadLoans() { return window.API.post("loans").then(function (r) { loans = r.loans; draw(); }).catch(showError); }
+  function drawBorrower() {
+    var box = document.getElementById("borrower");
+    box.hidden = !borrower || (tab !== "give" && tab !== "ret");
+    if (borrower) {
+      box.innerHTML = T.readerIs + ": <b>" + esc(borrower.name) + "</b>, " + esc(borrower.grp) + ' <button type="button" class="more" id="clearReader">' + T.clearReader + "</button>";
+      document.getElementById("clearReader").onclick = function () { borrower = null; drawBorrower(); draw(); };
+    }
+  }
+  /* Отсканированный или введённый сканером код участника: true, если это не книга */
+  function personCode(code) {
+    if (/^ORDA-R:[0-9a-f]+$/.test(code)) {
+      window.API.post("issue_request", { code: code }).then(function (r) {
+        update(r);
+        status.textContent = T.issued + ": " + r.title + " — " + r.name + ", " + r.grp;
+        loadLoans();
+      }).catch(showError);
+      return true;
+    }
+    if (!/^[0-9A-Za-z-]{3,60}$/.test(code) || /^97[89]\d{10}$/.test(code.replace(/-/g, ""))) return false;
+    window.API.post("reader", { card: code }).then(function (r) {
+      borrower = r.reader;
+      if (tab !== "give" && tab !== "ret") showTab("give");
+      filter.value = "";
+      status.textContent = "";
+      drawBorrower();
+      draw();
+    }).catch(function (err) {
+      var isbn = findIsbn(code);
+      if (isbn) { filter.value = isbn; draw(); } else showError(err);
+    });
+    return true;
   }
   function showTab(name) {
     tab = name;
@@ -170,9 +224,12 @@
       b.setAttribute("aria-pressed", on);
       if (on && list) document.getElementById("fundTitle").textContent = b.textContent;
     });
+    document.getElementById("giveHint").hidden = name !== "give";
     filter.value = "";
     status.textContent = "";
     stopCamera();
+    drawBorrower();
+    if (name === "ret") loadLoans();
     draw();
   }
   items.onclick = function (e) {
@@ -187,26 +244,57 @@
       window.API.post("book_delete", { id: id }).then(function (r) { if (editing === b) clearForm(); update(r); status.textContent = done; }).catch(showError);
       return;
     }
-    window.API.post("stock", { id: id, delta: action === "give" ? 1 : -1 }).then(function (r) { update(r); status.textContent = done; }).catch(showError);
+    var loan = e.target.closest("li").getAttribute("data-loan"), request;
+    if (action === "give" && borrower) request = window.API.post("issue", { user: borrower.id, book: id });
+    else if (action === "ret" && loan) request = window.API.post("return", { loan: loan });
+    else {
+      if (action === "give" && !confirm(T.giveNoReader)) return;
+      request = window.API.post("stock", { id: id, delta: action === "give" ? 1 : -1 });
+    }
+    var who = action === "give" && borrower ? " — " + borrower.name : "";
+    request.then(function (r) { update(r); status.textContent = done + who; if (action === "ret") loadLoans(); }).catch(showError);
   };
   filter.oninput = draw;
+  /* USB-сканер печатает код и нажимает Enter */
+  filter.onkeydown = function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    var code = filter.value.trim();
+    if (/^ORDA-/.test(code) && personCode(code)) filter.value = "";
+  };
   document.getElementById("logout").onclick = function () {
     stopCamera().then(function () { return window.API.post("logout"); }).then(function () { location.reload(); });
   };
 
   /* ---------- Студенты: массовое добавление и список для удаления ---------- */
   var studentsPanel = document.getElementById("students"), studentItems = document.getElementById("studentItems"), studentsStatus = document.getElementById("studentsStatus");
-  var students = [];
+  var students = [], created = [];
   function drawStudents() {
     studentItems.innerHTML = students.map(function (u) {
-      return '<li data-id="' + esc(u.id) + '"><div><b>' + esc(u.name) + "</b><small>" + esc(u.grp) + " · " + esc(u.card) + "</small></div>" +
-        '<div class="row"><button type="button" class="btn" data-do="delStudent">' + T.del + "</button></div></li>";
+      return '<li data-id="' + esc(u.id) + '"><div><b>' + esc(u.name) + "</b><small>" + esc(u.grp) + " · " + esc(u.login) + "</small></div>" +
+        "<div>" + u.books + " " + T.booksOnHand + "</div>" +
+        '<div class="row"><button type="button" class="btn dark" data-do="newPassword">' + T.newPassword + '</button><button type="button" class="btn" data-do="delStudent">' + T.del + "</button></div></li>";
     }).join("") || "<li>" + T.noStudents + "</li>";
   }
+  /* Карточки с логином, паролем и QR: показываются один раз после создания */
+  function drawCards() {
+    document.getElementById("cardsBox").hidden = !created.length;
+    document.getElementById("cards").innerHTML = created.map(function (u) {
+      return '<div class="pass">' + A.qr(u.card) + "<div><b>" + esc(u.name) + "</b><br>" + esc(u.grp) + "<br>" + T.loginName + ": <b>" + esc(u.login) + "</b><br>" + T.password + ": <b>" + esc(u.password) + "</b></div></div>";
+    }).join("");
+  }
+  document.getElementById("printCards").onclick = function () { window.print(); };
+  document.getElementById("saveCsv").onclick = function () {
+    /* начало с = + - @ Excel считает формулой */
+    function cell(v) { v = String(v).replace(/^([=+\-@])/, "'$1"); return '"' + v.replace(/"/g, '""') + '"'; }
+    var rows = [["ФИО", "Группа", "Логин", "Пароль"]].concat(created.map(function (u) { return [u.name, u.grp, u.login, u.password]; }));
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(function (r) { return r.map(cell).join(";"); }).join("\r\n")], { type: "text/csv" }));
+    a.download = "logins.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
   document.querySelector('[data-tab="students"]').addEventListener("click", function () {
-    if (!students.length) {
-      window.API.post("students").then(function (r) { students = r.students; drawStudents(); }).catch(showError);
-    }
+    window.API.post("students").then(function (r) { students = r.students; drawStudents(); }).catch(showError);
   });
   document.getElementById("studentsForm").onsubmit = function (e) {
     e.preventDefault();
@@ -214,15 +302,23 @@
     button.disabled = true;
     window.API.post("students_import", new FormData(e.target)).then(function (r) {
       students = r.students;
+      created = created.concat(r.created);
       drawStudents();
-      studentsStatus.textContent = T.studentsAdded + ": " + r.added + (r.skipped.length ? ". " + T.studentsSkipped + ": " + r.skipped.length : "");
+      drawCards();
+      studentsStatus.textContent = T.studentsAdded + ": " + r.created.length + (r.skipped.length ? ". " + T.studentsSkipped + ": " + r.skipped.length + " (" + r.skipped.slice(0, 5).join(" | ") + ")" : "");
       if (!r.skipped.length) e.target.reset();
     }).catch(showError).then(function () { button.disabled = false; });
   };
   studentItems.onclick = function (e) {
-    if (e.target.getAttribute("data-do") !== "delStudent") return;
-    var li = e.target.closest("li"), id = li.getAttribute("data-id"), u = students.filter(function (x) { return String(x.id) === id; })[0];
-    if (!u || !confirm(T.delStudentAsk + " «" + u.name + "»?")) return;
+    var action = e.target.getAttribute("data-do");
+    if (!action) return;
+    var id = e.target.closest("li").getAttribute("data-id"), u = students.filter(function (x) { return String(x.id) === id; })[0];
+    if (action === "newPassword") {
+      if (!confirm(T.newPassword + ": " + u.name + "?")) return;
+      window.API.post("student_password", { id: id }).then(function (r) { students = r.students; created = created.concat(r.created); drawStudents(); drawCards(); }).catch(showError);
+      return;
+    }
+    if (!confirm(T.delStudentAsk + " «" + u.name + "»?")) return;
     window.API.post("student_delete", { id: id }).then(function (r) { students = r.students; drawStudents(); }).catch(showError);
   };
 
@@ -240,11 +336,12 @@
   }
   var scanner = window.SCAN.attach({
     reader: reader, camBtn: camBtn, stopBtn: stopBtn, fileInput: fileInput,
-    formats: ["EAN13", "QRCode"],
+    formats: ["Code128", "EAN13", "QRCode"],
     setStatus: function (s) { status.textContent = s; },
     aimText: T.scanAim, noCameraText: T.scanNoCamera, failText: T.scanFail, searchText: T.searching,
     pick: function (texts) { return texts.filter(findIsbn)[0] || texts[0] || ""; },
     onCode: function (text) {
+      if (tab !== "add" && tab !== "del" && personCode(String(text).trim())) return;
       var isbn = findIsbn(text);
       if (!isbn) { status.textContent = T.scanNoIsbn + " " + String(text).slice(0, 80); return; }
       if (tab !== "add") { filter.value = isbn; status.textContent = "ISBN " + isbn; draw(); return; }

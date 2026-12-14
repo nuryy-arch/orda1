@@ -8,8 +8,36 @@ $action = $_GET['action'] ?? '';
 
 function reader(): ?array {
     if (empty($_SESSION['user'])) return null;
-    $u = query('SELECT name, grp FROM users WHERE id = ?', [$_SESSION['user']])->fetch();
-    return $u ?: null;
+    $u = query('SELECT name, grp, card FROM users WHERE id = ?', [$_SESSION['user']])->fetch();
+    if (!$u) return null;
+    return $u + ['loans' => query('SELECT book_id AS book, taken_at AS date FROM loans WHERE user_id = ? AND returned_at IS NULL', [$_SESSION['user']])->fetchAll()];
+}
+function students_list(): array {
+    return query('SELECT u.id, u.name, u.grp, u.login, u.card,
+        (SELECT COUNT(*) FROM loans l WHERE l.user_id = u.id AND l.returned_at IS NULL) AS books
+        FROM users u ORDER BY u.grp, u.name')->fetchAll();
+}
+// Пароль без похожих знаков (0/o, 1/l/i), чтобы его было легко переписать с карточки
+function new_password(): string {
+    $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $p = '';
+    for ($i = 0; $i < 8; $i++) $p .= $abc[random_int(0, strlen($abc) - 1)];
+    return $p;
+}
+function active_loans(int $book): int {
+    return (int)query('SELECT COUNT(*) FROM loans WHERE book_id = ? AND returned_at IS NULL', [$book])->fetchColumn();
+}
+// Записать книгу за читателем: свободный экземпляр уходит из наличия
+function issue(int $user, int $book): array {
+    db()->exec('BEGIN IMMEDIATE');
+    $u = query('SELECT name, grp FROM users WHERE id = ?', [$user])->fetch();
+    $b = query('SELECT title FROM books WHERE id = ?', [$book])->fetch();
+    $error = !$u ? 'noReader' : (!$b ? 'noBook' : '');
+    if (!$error && query('SELECT 1 FROM loans WHERE user_id = ? AND book_id = ? AND returned_at IS NULL', [$user, $book])->fetch()) $error = 'alreadyHas';
+    if (!$error && !query('UPDATE books SET taken = taken + 1 WHERE id = ? AND taken < total', [$book])->rowCount()) $error = 'noCopies';
+    if ($error) { db()->exec('ROLLBACK'); fail(409, $error); }
+    query('INSERT INTO loans (user_id, book_id, taken_at) VALUES (?, ?, ?)', [$user, $book, date('Y-m-d')]);
+    db()->exec('COMMIT');
+    return ['title' => $b['title'], 'name' => $u['name'], 'grp' => $u['grp']];
 }
 function is_admin(): bool { return !empty($_SESSION['admin']); }
 function reply(array $data = []): void {
@@ -87,19 +115,6 @@ case 'view':
     }
     reply(['views' => (int)query('SELECT views FROM books WHERE id = ?', [$id])->fetchColumn()]);
 
-case 'register':
-    if (!in_college(client_ip())) fail(403, 'network');
-    $login = strtolower(input('login', 40)); $name = input('name', 80); $grp = input('group', 40);
-    $password = (string)($_POST['password'] ?? '');
-    check_attempts($login);
-    if (!preg_match('/^[a-z0-9._-]{3,40}$/', $login) || $name === '' || $grp === '' || strlen($password) < 6) fail(422, 'fields');
-    if (query('SELECT 1 FROM users WHERE login = ?', [$login])->fetch()) { note_attempt($login); fail(409, 'loginTaken'); }
-    query('INSERT INTO users (login, name, grp, password, created) VALUES (?,?,?,?,?)',
-        [$login, $name, $grp, password_hash($password, PASSWORD_DEFAULT), date('Y-m-d')]);
-    session_regenerate_id(true);
-    $_SESSION['user'] = (int)db()->lastInsertId();
-    reply();
-
 case 'login':
     check_attempts(input('login', 40));
     $u = query('SELECT id, password FROM users WHERE login = ?', [strtolower(input('login', 40))])->fetch();
@@ -128,6 +143,18 @@ case 'admin_login':
     session_regenerate_id(true);
     $_SESSION['admin'] = true;
     reply();
+
+case 'request_create':
+    // Студент выбрал книгу: получает одноразовый QR, который сканирует библиотекарь
+    $me = reader() ? (int)$_SESSION['user'] : 0;
+    if (!$me) fail(401, 'login');
+    $book = (int)input('book');
+    if (!query('SELECT 1 FROM books WHERE id = ? AND taken < total', [$book])->fetch()) fail(409, 'noCopies');
+    if (query('SELECT 1 FROM loans WHERE user_id = ? AND book_id = ? AND returned_at IS NULL', [$me, $book])->fetch()) fail(409, 'alreadyHas');
+    query('DELETE FROM requests WHERE (user_id = ? AND book_id = ?) OR time < ?', [$me, $book, time() - 86400]);
+    $code = 'ORDA-R:' . bin2hex(random_bytes(8));
+    query('INSERT INTO requests VALUES (?, ?, ?, ?)', [$code, $me, $book, time()]);
+    reply(['code' => $code]);
 
 case 'logout':
     unset($_SESSION['user'], $_SESSION['admin']);
@@ -169,6 +196,8 @@ case 'book_save':
         || $total < 0 || $taken < 0 || $taken > $total) fail(422, 'fields');
     if ($b['isbn'] !== '' && $b['isbn'] !== ($old['isbn'] ?? '') && query('SELECT 1 FROM books WHERE isbn = ? AND id <> ?', [$b['isbn'], $id])->fetch()) fail(409, 'isbnExists');
 
+    if ($id && $taken < active_loans($id)) fail(422, 'hasLoans');
+
     $cover = $old['cover'] ?? '';
     $url = input('coverUrl', 500);
     if ($url !== '' && preg_match('#^https://#i', $url)) $cover = $url;
@@ -192,8 +221,40 @@ case 'book_save':
     reply(['books' => all_books()]);
 
 case 'stock':
-    $delta = input('delta') === '1' ? 1 : -1;
-    query('UPDATE books SET taken = taken + ? WHERE id = ? AND taken + ? BETWEEN 0 AND total', [$delta, (int)input('id'), $delta]);
+    // Выдача и возврат без читателя. Книги, записанные за читателями, так не возвращаются.
+    $id = (int)input('id');
+    if (input('delta') === '1') query('UPDATE books SET taken = taken + 1 WHERE id = ? AND taken < total', [$id]);
+    else query('UPDATE books SET taken = taken - 1 WHERE id = ? AND taken > ?', [$id, active_loans($id)]);
+    reply(['books' => all_books()]);
+
+case 'reader':
+    $u = query('SELECT id, name, grp FROM users WHERE card = ?', [input('card', 60)])->fetch();
+    if (!$u) fail(404, 'noReader');
+    reply(['reader' => $u]);
+
+case 'issue':
+    $info = issue((int)input('user'), (int)input('book'));
+    reply($info + ['books' => all_books()]);
+
+case 'issue_request':
+    $r = query('SELECT * FROM requests WHERE code = ? AND time >= ?', [input('code', 60), time() - 86400])->fetch();
+    if (!$r) fail(404, 'badRequest');
+    $info = issue((int)$r['user_id'], (int)$r['book_id']);
+    query('DELETE FROM requests WHERE code = ?', [$r['code']]);
+    reply($info + ['books' => all_books()]);
+
+case 'loans':
+    reply(['loans' => query('SELECT l.id, l.user_id AS user, l.book_id AS book, l.taken_at AS date, u.name, u.grp
+        FROM loans l JOIN users u ON u.id = l.user_id WHERE l.returned_at IS NULL ORDER BY l.id DESC')->fetchAll()]);
+
+case 'return':
+    db()->exec('BEGIN IMMEDIATE');
+    $l = query('SELECT * FROM loans WHERE id = ? AND returned_at IS NULL', [(int)input('loan')])->fetch();
+    if ($l) {
+        query('UPDATE loans SET returned_at = ? WHERE id = ?', [date('Y-m-d'), $l['id']]);
+        query('UPDATE books SET taken = taken - 1 WHERE id = ? AND taken > 0', [$l['book_id']]);
+    }
+    db()->exec('COMMIT');
     reply(['books' => all_books()]);
 
 case 'book_delete':
@@ -202,34 +263,52 @@ case 'book_delete':
         if ($old['pdf'] !== '') @unlink($CFG['data_dir'] . '/books/' . basename($old['pdf']));
         if (strpos($old['cover'], 'uploads/covers/') === 0) @unlink(__DIR__ . '/../uploads/covers/' . basename($old['cover']));
         query('DELETE FROM books WHERE id = ?', [$old['id']]);
+        query('DELETE FROM loans WHERE book_id = ?', [$old['id']]);
+        query('DELETE FROM requests WHERE book_id = ?', [$old['id']]);
     }
     reply(['books' => all_books()]);
 
 case 'students':
-    reply(['students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
+    reply(['students' => students_list()]);
 
 case 'students_import':
-    // По одному студенту в строке: ФИО;группа;штрихкод (разделитель - точка с запятой или табуляция)
+    // По одному участнику в строке: ФИО;группа (третьим можно указать штрихкод его билета).
+    // Логин, пароль и QR создаются здесь. Пароль виден только в этом ответе.
     $lines = preg_split('/\r\n|\r|\n/', (string)($_POST['text'] ?? ''));
-    $added = 0; $skipped = [];
+    $created = []; $skipped = [];
+    if (function_exists('set_time_limit')) set_time_limit(600);
     foreach ($lines as $line) {
         $line = trim($line);
         if ($line === '') continue;
         $parts = array_map('trim', preg_split('/[;\t]/', $line));
-        if (count($parts) < 3 || $parts[0] === '' || $parts[1] === '' || $parts[2] === '') { $skipped[] = $line; continue; }
-        [$name, $grp, $card] = [mb_substr_safe($parts[0], 80), mb_substr_safe($parts[1], 40), mb_substr_safe($parts[2], 60)];
-        if (!preg_match('/^[0-9A-Za-z-]{3,60}$/', $card)) { $skipped[] = $line; continue; }
-        if (query('SELECT 1 FROM users WHERE card = ?', [$card])->fetch()) { $skipped[] = $line; continue; }
-        $login = 'card-' . $card;
-        if (query('SELECT 1 FROM users WHERE login = ?', [$login])->fetch()) { $skipped[] = $line; continue; }
+        if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') { $skipped[] = $line; continue; }
+        [$name, $grp] = [mb_substr_safe($parts[0], 80), mb_substr_safe($parts[1], 40)];
+        $card = mb_substr_safe($parts[2] ?? '', 60);
+        if ($card === '') $card = 'ORDA-S-' . bin2hex(random_bytes(6));
+        if (!preg_match('/^[0-9A-Za-z-]{3,60}$/', $card)
+            || query('SELECT 1 FROM users WHERE card = ? OR (name = ? AND grp = ?)', [$card, $name, $grp])->fetch()) { $skipped[] = $line; continue; }
+        $n = (int)query('SELECT IFNULL(MAX(id), 0) + 1 FROM users')->fetchColumn();
+        while (query('SELECT 1 FROM users WHERE login = ?', [$login = sprintf('st%04d', $n)])->fetch()) $n++;
+        $password = new_password();
         query('INSERT INTO users (login, name, grp, password, card, created) VALUES (?,?,?,?,?,?)',
-            [$login, $name, $grp, '', $card, date('Y-m-d')]);
-        $added++;
+            [$login, $name, $grp, password_hash($password, PASSWORD_DEFAULT), $card, date('Y-m-d')]);
+        $created[] = ['name' => $name, 'grp' => $grp, 'login' => $login, 'password' => $password, 'card' => $card];
     }
-    reply(['added' => $added, 'skipped' => $skipped, 'students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
+    reply(['created' => $created, 'skipped' => $skipped, 'students' => students_list()]);
+
+case 'student_password':
+    $u = query('SELECT id, name, grp, login, card FROM users WHERE id = ?', [(int)input('id')])->fetch();
+    if (!$u) fail(404, 'noReader');
+    $password = new_password();
+    if (!$u['card']) $u['card'] = 'ORDA-S-' . bin2hex(random_bytes(6));
+    query('UPDATE users SET password = ?, card = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['card'], $u['id']]);
+    reply(['created' => [$u + ['password' => $password]], 'students' => students_list()]);
 
 case 'student_delete':
-    query('DELETE FROM users WHERE id = ? AND card IS NOT NULL', [(int)input('id')]);
-    reply(['students' => query('SELECT id, name, grp, card FROM users WHERE card IS NOT NULL ORDER BY grp, name')->fetchAll()]);
+    $id = (int)input('id');
+    if (query('SELECT 1 FROM loans WHERE user_id = ? AND returned_at IS NULL', [$id])->fetch()) fail(409, 'hasLoans');
+    foreach (['loans', 'requests'] as $t) query("DELETE FROM $t WHERE user_id = ?", [$id]);
+    query('DELETE FROM users WHERE id = ?', [$id]);
+    reply(['students' => students_list()]);
 }
 fail(404, 'action');

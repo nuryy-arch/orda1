@@ -83,6 +83,16 @@
   function readBox(b) {
     var S = window.SERVER;
     if (!S.user && !S.admin) return '<a class="btn dark" href="' + url("login.html", { back: b.id }) + '">' + icon("arrow") + T.needLogin + "</a>";
+    return takeBox(b) + fileBox(b);
+  }
+  /* Кнопка «Взять книгу» для вошедшего участника */
+  function takeBox(b) {
+    var u = window.SERVER.user;
+    if (!u || window.STOCK.free(b) < 1 || u.loans.some(function (l) { return String(l.book) === String(b.id); })) return "";
+    return '<button type="button" class="btn" id="take">' + T.takeBook + '</button><div id="takeQr" role="status"></div>';
+  }
+  function fileBox(b) {
+    var S = window.SERVER;
     if (!S.inCollege && !S.admin) return '<div class="note">' + T.netOutside + "</div>";
     if (!b.hasFile) return '<div class="note">' + T.noFile + "</div>";
     return '<a class="btn dark" id="read" target="_blank" rel="noopener" href="api/index.php?action=file&id=' + b.id + '">' + icon("book") + T.read + "</a>";
@@ -168,6 +178,13 @@
         '<dl class="info">' + row(T.language, LANGS[b.lang] || b.lang) + row(T.fileSize, b.size) + "<div><dt>" + T.views + '</dt><dd id="views">' + b.views + "</dd></div>" + (b.year ? row(T.year, b.year) : "") + (b.isbn ? row("ISBN", b.isbn) : "") + "</dl>" + stockBox(b) +
         '<a class="tag" href="' + url("catalog.html", { category: b.category }) + '">' + esc(cat) + '</a><div class="read-box">' + readBox(b) + "</div></div></div>" +
         '<h2 class="sub-title">' + T.similar + '</h2><div class="grid g4">' + similar.map(function (x) { return bookCard(x); }).join("") + "</div>");
+      var take = document.getElementById("take");
+      if (take) take.onclick = function () {
+        var box = document.getElementById("takeQr");
+        window.API.post("request_create", { book: b.id }).then(function (r) {
+          box.innerHTML = '<div class="qr">' + A.qr(r.code) + '</div><p class="note">' + T.showLibrarian + "</p>";
+        }).catch(function (err) { box.textContent = window.API.message(err); });
+      };
       window.API.post("view", { id: b.id }).then(function (r) { document.getElementById("views").textContent = r.views; }).catch(function () {});
     },
 
@@ -214,25 +231,29 @@
 
     login: function () {
       var S = window.SERVER, back = params.get("back");
-      var mode = params.get("mode") === "register" ? "register" : (params.get("mode") === "password" ? "password" : "card");
       function box(inner) { wrapPage('<div class="card login" style="transform:none"><img src="img/logo.png" alt="ORDA">' + inner + "</div>"); }
-      function done() { location.href = back ? url("book.html", { id: back }) : url("index.html"); }
+      function done() { location.href = back ? url("book.html", { id: back }) : url("login.html"); }
       if (S.admin && !S.user) { location.replace(url("admin.html")); return; }
       if (S.user) {
-        box('<h1 class="page-title">' + esc(S.user.name) + "</h1><p>" + esc(S.user.grp) + '</p><a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + '</a><button type="button" class="btn dark" id="out">' + T.logout + "</button>");
+        /* личная страница участника */
+        var mine = S.user.loans.map(function (l) {
+          var b = D.books.filter(function (x) { return String(x.id) === String(l.book); })[0];
+          return b ? '<li><a href="' + url("book.html", { id: b.id }) + '">' + esc(b.title) + "</a> · " + date(l.date) + "</li>" : "";
+        }).join("");
+        box('<h1 class="page-title">' + esc(S.user.name) + "</h1><p>" + esc(S.user.grp) + "</p>" +
+          (S.user.card ? "<p><b>" + T.myQr + '</b></p><div class="qr">' + A.qr(S.user.card) + "</div>" : "") +
+          "<p><b>" + T.myBooks + "</b></p>" + (mine ? '<ul class="mine">' + mine + "</ul>" : "<p>" + T.noMyBooks + "</p>") +
+          '<a class="btn" href="' + url("catalog.html") + '">' + T.toCatalog + '</a><button type="button" class="btn dark" id="out">' + T.logout + "</button>");
         document.getElementById("out").onclick = function () { window.API.post("logout").then(function () { location.href = url("index.html"); }); };
         return;
       }
-      function field(name, label, attrs) { return "<label>" + label + '<input name="' + name + '" required ' + (attrs || "") + "></label>"; }
       var qs = back ? { back: back } : {};
-
-      /* Вход по штрихкоду студенческого (по умолчанию) */
-      if (mode === "card") {
-        box('<h1 class="page-title">' + T.cardLogin + "</h1><p>" + T.cardLoginLead + '</p>' +
+      if (params.get("mode") === "card") {
+        box('<h1 class="page-title">' + T.qrLogin + "</h1><p>" + T.qrLoginLead + '</p>' +
           '<div class="row scan"><button type="button" class="btn" id="scanCam">' + T.scanCamera + '</button><label class="btn">' + T.scanPhoto + '<input type="file" id="scanFile" accept="image/*" capture="environment" hidden></label></div>' +
           '<div id="reader" hidden></div><button type="button" class="btn dark" id="scanStop" hidden>' + T.scanStop + '</button>' +
           '<div class="status" id="authError" role="alert"></div>' +
-          '<a class="more" href="' + url("login.html", Object.assign({ mode: "password" }, qs)) + '">' + T.orEnterPassword + "</a>");
+          '<a class="more" href="' + url("login.html", qs) + '">' + T.orEnterPassword + "</a>");
         var authError = document.getElementById("authError");
         window.SCAN.attach({
           reader: document.getElementById("reader"), camBtn: document.getElementById("scanCam"),
@@ -250,24 +271,18 @@
         });
         return;
       }
-
-      var reg = mode === "register";
-      if (reg && !S.inCollege) return box('<h1 class="page-title">' + T.register + "</h1><p>" + T.regOutside + '</p><a class="more" href="' + url("login.html") + '">' + T.login + "</a>");
-      box('<h1 class="page-title">' + (reg ? T.register : T.loginTitle) + "</h1><p>" + T.loginLead + '</p><form id="auth"><div class="login-fields">' +
-        (reg ? field("name", T.fullName, 'maxlength="80" autocomplete="name"') + field("group", T.group, 'maxlength="40"') : "") +
-        field("login", T.loginName, 'maxlength="40" autocomplete="username"' + (reg ? ' pattern="[A-Za-z0-9._\\-]{3,40}" title="' + T.loginRule + '"' : "")) +
-        field("password", T.password, 'type="password" ' + (reg ? 'minlength="6" autocomplete="new-password"' : 'autocomplete="current-password"')) +
-        '</div><button class="btn dark">' + (reg ? T.register : T.login) + '</button><div class="status" id="authError" role="alert"></div></form>' +
-        '<a class="more" href="' + url("login.html", Object.assign(reg ? { mode: "password" } : { mode: "register" }, qs)) + '">' + (reg ? T.haveAccount : T.register) + "</a>" +
-        (reg ? "" : '<a class="more" href="' + url("login.html", qs) + '">' + T.cardLogin + "</a>"));
+      /* общий вход: библиотекарь попадает на свою страницу, участник на свою */
+      box('<h1 class="page-title">' + T.loginTitle + "</h1><p>" + T.loginLead + '</p><form id="auth"><div class="login-fields">' +
+        "<label>" + T.loginName + '<input name="login" required maxlength="40" autocomplete="username"></label>' +
+        "<label>" + T.password + '<input name="password" type="password" required autocomplete="current-password"></label>' +
+        '</div><button class="btn dark">' + T.login + '</button><div class="status" id="authError" role="alert"></div></form>' +
+        '<a class="more" href="' + url("login.html", Object.assign({ mode: "card" }, qs)) + '">' + T.qrLogin + "</a>");
       document.getElementById("auth").onsubmit = function (e) {
         e.preventDefault();
         var data = new FormData(e.target);
-        /* логин и пароль библиотекаря сразу открывают его страницу */
-        var sent = mode === "password"
-          ? window.API.post("admin_login", data).then(function () { location.href = url("admin.html"); }, function () { return window.API.post("login", data).then(done); })
-          : window.API.post(mode, data).then(done);
-        sent.catch(function (err) {
+        window.API.post("admin_login", data).then(function () { location.href = url("admin.html"); }, function () {
+          return window.API.post("login", data).then(done);
+        }).catch(function (err) {
           document.getElementById("authError").textContent = window.API.message(err);
         });
       };
