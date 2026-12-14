@@ -20,11 +20,15 @@ window.NETWORK = {
       return Math.floor(num(ip) / size) === Math.floor(num(p[0]) / size);
     });
   };
-  /* Внешний адрес текущей сети (его сообщает сервис api.ipify.org) */
-  window.NETWORK.currentIP = function () {
-    var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 8000);
-    return fetch("https://api.ipify.org?format=json", { cache: "no-store", signal: stop.signal })
+  /* Внешний адрес текущей сети. Сначала спрашиваем свой сайт (api/ip),
+     а если его нет (GitHub Pages, запуск с диска), то сервис api.ipify.org */
+  function ask(address) {
+    var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 15000);
+    return fetch(address, { cache: "no-store", signal: stop.signal })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) { clearTimeout(timer); return d.ip; });
+      .then(function (d) { clearTimeout(timer); if (!d.ip) throw new Error("no ip"); return d.ip; });
+  }
+  window.NETWORK.currentIP = function () {
+    return ask("api/ip").catch(function () { return ask("https://api.ipify.org?format=json"); });
   };
 })();
