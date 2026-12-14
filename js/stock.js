@@ -5,6 +5,12 @@
   var local = { books: [], stock: {}, removed: [] };
   try { Object.assign(local, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
 
+  /* Каталог из РАБИС (js/catalog.js) */
+  D.books = D.books.concat((window.CATALOG || []).map(function (r, i) {
+    return { id: 100001 + i, title: r[0], author: r[1], category: r[2], lang: r[3], year: r[4], isbn: r[5],
+      total: r[6], taken: 0, added: r[7], cover: "", file: "", size: "", views: 0 };
+  }));
+
   var baseIds = D.books.map(function (b) { return String(b.id); });
   var seen = {};
   /* Добавленные книги: из файла и из браузера, без повторов */
